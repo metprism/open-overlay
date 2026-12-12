@@ -8,6 +8,8 @@ using StrataHud.Services;
 using var src = new HwiNfoSensorSource();
 double? hot = src.ReadGpuHotSpot();
 Console.WriteLine($"HwiNfoSensorSource.ReadGpuHotSpot() = {(hot.HasValue ? hot.Value.ToString("F1") + " C" : "null")}  (IsAvailable={src.IsAvailable})");
+double? xbar = src.ReadGpuCrossbarClock();
+Console.WriteLine($"HwiNfoSensorSource.ReadGpuCrossbarClock() = {(xbar.HasValue ? xbar.Value.ToString("F0") + " MHz" : "null")}");
 
 MemoryMappedFile? map = null;
 string[] candidates = { "Global\\HWiNFO_SENS_SM2", "HWiNFO_SENS_SM2", "Global\\HWiNFO64_SENS_SM2", "HWiNFO64_SENS_SM2", "Global\\HWiNFO32_SENS_SM2" };

@@ -310,10 +310,16 @@ public class HardwareMonitor : IDisposable
         snap.GpuMemTemp = memTemp;
         snap.GpuVramClock = vramClock;
 
-        // NVAPI does not publish the SM/Processor clock on every GeForce (it is absent on Ada),
-        // so fall back to NVML, which reports NVML_CLOCK_SM on the same cards.
-        if (crossbarClock == null && gpu.HardwareType == HardwareType.GpuNvidia)
-            crossbarClock = _nvml.SmClock(snap.GpuName);
+        // CROSSBAR CLOCK source order: HWiNFO (only build that may label an NVIDIA interconnect
+        // clock explicitly) -> LibreHardwareMonitor's NVAPI "GPU Shader" sensor (public clock id 7,
+        // absent on Ada) -> NVML NVML_CLOCK_SM, which does report the SM clock on the same cards.
+        if (gpu.HardwareType == HardwareType.GpuNvidia)
+        {
+            double? fromHwinfo = null;
+            try { fromHwinfo = _hwinfo.ReadGpuCrossbarClock(); } catch { }
+            if (fromHwinfo is { } hx && hx > 0) crossbarClock = hx;
+            else crossbarClock ??= _nvml.SmClock(snap.GpuName);
+        }
 
         snap.GpuCrossbarClock = crossbarClock;
         snap.GpuBusLoad = busCount > 0 ? busSum / busCount : null;

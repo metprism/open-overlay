@@ -46,6 +46,7 @@ public sealed class HwiNfoSensorSource : IDisposable
     private const int ReadingValue = 0x11C;
 
     private const byte TypeTemp = 1;
+    private const byte TypeClock = 6;
 
     /// <summary>Ignore a buffer whose poll_time is older than this (HWiNFO frozen/exited).</summary>
     private const int MaxStaleSeconds = 30;
@@ -64,6 +65,57 @@ public sealed class HwiNfoSensorSource : IDisposable
     /// the buffer is stale, or no hot-spot reading exists (older HWiNFO build, non-Blackwell path).
     /// </summary>
     public double? ReadGpuHotSpot()
+    {
+        var readings = ReadGpuReadings();
+        if (readings == null) return null;
+
+        double? best = null;
+        foreach (var r in readings)
+        {
+            if (r.Type != TypeTemp || !IsHotSpotLabel(r.Label)) continue;
+            if (r.Value <= 0 || double.IsNaN(r.Value) || r.Value > 200) continue;
+            best = Math.Max(best ?? 0, r.Value); // multiple dies: report the hottest
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// HWiNFO's name for a GPU interconnect clock, if it publishes one. HWiNFO labels AMD's
+    /// fabric/UCLK clocks explicitly, but for NVIDIA it is only verified to publish GPU Clock,
+    /// GPU Memory Clock and GPU Video Clock, so this usually returns null and the caller falls
+    /// back to NVML. Kept as the first source so a HWiNFO build that does label a crossbar
+    /// clock is used automatically.
+    /// </summary>
+    public double? ReadGpuCrossbarClock()
+    {
+        var readings = ReadGpuReadings();
+        if (readings == null) return null;
+
+        double? best = null;
+        foreach (var r in readings)
+        {
+            if (r.Type != TypeClock || !IsCrossbarLabel(r.Label)) continue;
+            if (r.Value <= 0 || double.IsNaN(r.Value)) continue;
+            best = Math.Max(best ?? 0, r.Value);
+        }
+        return best;
+    }
+
+    /// <summary>Every GPU-group reading HWiNFO is publishing (type, group, label, value). For diagnostics.</summary>
+    public List<GpuReading>? ReadAllGpuReadings() => ReadGpuReadings();
+
+    public readonly record struct GpuReading(int Type, string Group, string Label, double Value);
+
+    private static bool IsCrossbarLabel(string label) =>
+        label.Contains("Crossbar", StringComparison.OrdinalIgnoreCase) ||
+        label.Contains("Crossbar Clock", StringComparison.OrdinalIgnoreCase) ||
+        label.Contains("Fabric Clock", StringComparison.OrdinalIgnoreCase) ||
+        label.Contains("Infinity Fabric", StringComparison.OrdinalIgnoreCase) ||
+        label.Contains("Interconnect Clock", StringComparison.OrdinalIgnoreCase) ||
+        label.Contains("SoC Clock", StringComparison.OrdinalIgnoreCase) ||
+        label.Contains("L2 Clock", StringComparison.OrdinalIgnoreCase);
+
+    private List<GpuReading>? ReadGpuReadings()
     {
         lock (_gate)
         {
@@ -96,34 +148,33 @@ public sealed class HwiNfoSensorSource : IDisposable
                 if (sensorEnd > view.Capacity || readingEnd > view.Capacity) return null;
 
                 // Which sensor slots are GPU groups, by name.
-                var gpuSensors = new HashSet<int>();
+                var gpuSensors = new Dictionary<int, string>();
                 for (int i = 0; i < sensorCount; i++)
                 {
                     long p = (long)sensorOffset + (long)i * (long)sensorSize;
                     string name = FixedString(view, p + SensorNameUser, 128);
                     if (name.Length == 0) name = FixedString(view, p + SensorNameOrig, 128);
                     if (name.StartsWith("GPU", StringComparison.OrdinalIgnoreCase))
-                        gpuSensors.Add(i);
+                        gpuSensors[i] = name;
                 }
                 if (gpuSensors.Count == 0) return null;
 
-                double? best = null;
+                var results = new List<GpuReading>();
                 for (int i = 0; i < readingCount; i++)
                 {
                     long p = (long)readingOffset + (long)i * (long)readingSize;
-                    if (view.ReadUInt32(p + ReadingType) != TypeTemp) continue;
-                    if (!gpuSensors.Contains((int)view.ReadUInt32(p + ReadingSensorIndex))) continue;
+                    int sensorIndex = (int)view.ReadUInt32(p + ReadingSensorIndex);
+                    if (!gpuSensors.TryGetValue(sensorIndex, out var group)) continue;
 
                     string label = FixedString(view, p + ReadingLabelUser, 128);
                     if (label.Length == 0) label = FixedString(view, p + ReadingLabelOrig, 128);
-                    if (!IsHotSpotLabel(label)) continue;
 
-                    double value = view.ReadDouble(p + ReadingValue);
-                    if (value <= 0 || double.IsNaN(value) || value > 200) continue;
-                    best = Math.Max(best ?? 0, value); // multiple dies: report the hottest
+                    results.Add(new GpuReading(
+                        (int)view.ReadUInt32(p + ReadingType), group, label,
+                        view.ReadDouble(p + ReadingValue)));
                 }
 
-                return best;
+                return results;
             }
             catch
             {
