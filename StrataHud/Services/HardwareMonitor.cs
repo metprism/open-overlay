@@ -7,8 +7,7 @@ public class HardwareSnapshot
 {
     public double? CpuLoad, CpuTemp, CpuClock, CpuPower, CpuBoost;        // %, degC, MHz, W, MHz
     public double? CpuFabricClock;                                        // MHz (Infinity Fabric / "crossbar" clock, FCLK)
-    public double? GpuCrossbarClock;                                      // MHz (NVIDIA SM/processor domain: the nearest readable stand-in for a crossbar clock)
-    public double? GpuBusLoad, GpuMemCtrlLoad;                           // % (NVAPI BusInterface / FrameBuffer utilization domains)
+    public double? GpuCrossbarClock;                                      // MHz (HWiNFO "GPU Crossbar Clock"; NVML SM clock only as fallback)
     public double? GpuLoad, GpuTemp, GpuClock, GpuFan, GpuPower; // %, degC, MHz, RPM, W
     public double? GpuVoltage, GpuHotSpot, GpuMemTemp;           // V, degC, degC
     public double? GpuVramClock;                                  // MHz
@@ -62,7 +61,7 @@ public class HardwareMonitor : IDisposable
     {
         CpuLoad = s.CpuLoad, CpuTemp = s.CpuTemp, CpuClock = s.CpuClock, CpuPower = s.CpuPower, CpuBoost = s.CpuBoost,
         CpuFabricClock = s.CpuFabricClock,
-        GpuCrossbarClock = s.GpuCrossbarClock, GpuBusLoad = s.GpuBusLoad, GpuMemCtrlLoad = s.GpuMemCtrlLoad,
+        GpuCrossbarClock = s.GpuCrossbarClock,
         GpuLoad = s.GpuLoad, GpuTemp = s.GpuTemp, GpuClock = s.GpuClock, GpuFan = s.GpuFan, GpuPower = s.GpuPower,
         GpuVoltage = s.GpuVoltage, GpuHotSpot = s.GpuHotSpot, GpuMemTemp = s.GpuMemTemp,
         GpuVramClock = s.GpuVramClock,
@@ -220,8 +219,6 @@ public class HardwareMonitor : IDisposable
     {
         double? load = null, temp = null, fan = null, power = null, vramUsed = null, vramTotal = null;
         double? voltage = null, hotSpot = null, memTemp = null, vramClock = null, crossbarClock = null;
-        double busSum = 0, memCtrlSum = 0;
-        int busCount = 0, memCtrlCount = 0;
         double clockSum = 0;
         int clockCount = 0;
 
@@ -232,16 +229,6 @@ public class HardwareMonitor : IDisposable
 
                 switch (s.SensorType)
                 {
-                    // NVAPI utilization domains (NvidiaGpu.cs GetUtilizationDomainName):
-                    // "GPU Bus" = BusInterface, "GPU Memory Controller" = FrameBuffer. These are
-                    // the only fabric-flavoured NVIDIA metrics that exist (percent, never a clock),
-                    // so they get their own rows instead of feeding the core-load max.
-                    case SensorType.Load when s.Name.Contains("Bus", StringComparison.OrdinalIgnoreCase):
-                        busSum += v; busCount++;
-                        break;
-                    case SensorType.Load when s.Name.Contains("Memory Controller", StringComparison.OrdinalIgnoreCase):
-                        memCtrlSum += v; memCtrlCount++;
-                        break;
                     case SensorType.Load when s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase)
                         || s.Name.Contains("3D", StringComparison.OrdinalIgnoreCase):
                         // Only the compute-engine load. A plain "GPU" match would also swallow
@@ -322,8 +309,6 @@ public class HardwareMonitor : IDisposable
         }
 
         snap.GpuCrossbarClock = crossbarClock;
-        snap.GpuBusLoad = busCount > 0 ? busSum / busCount : null;
-        snap.GpuMemCtrlLoad = memCtrlCount > 0 ? memCtrlSum / memCtrlCount : null;
         snap.VramUsed = vramUsed;
         snap.VramTotal = vramTotal;
     }

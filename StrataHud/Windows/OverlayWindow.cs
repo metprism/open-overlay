@@ -156,8 +156,6 @@ public partial class OverlayWindow : Window
         "gpu_clock" => s.GpuClock is { } k2 ? k2.ToString("F0") + " MHz" : "",
         "vram_clock" => s.GpuVramClock is { } vk ? vk.ToString("F0") + " MHz" : "",
         "gpu_crossbar" => s.GpuCrossbarClock is { } xc ? xc.ToString("F0") + " MHz" : "",
-        "gpu_bus" => s.GpuBusLoad is { } bl ? bl.ToString("F0") + " %" : "",
-        "gpu_mem_ctrl" => s.GpuMemCtrlLoad is { } ml ? ml.ToString("F0") + " %" : "",
         "gpu_fan" => s.GpuFan is { } f2 ? f2.ToString("F0") + " RPM" : "",
         "gpu_power" => s.GpuPower is { } p2 ? p2.ToString("F0") + " W" : "",
         "ram" => s.RamUsed is { } ru && s.RamTotal is { } rt ? ru.ToString("F1") + " / " + rt.ToString("F0") + " GiB" : "",

@@ -71,11 +71,9 @@ public class HudConfig
         new() { Id = "gpu_voltage",     Label = "GPU VOLT",   Enabled = true },
         new() { Id = "gpu_clock",       Label = "GPU CLOCK",  Enabled = false },
         new() { Id = "vram_clock",      Label = "VRAM CLOCK", Enabled = true },
-        // NVIDIA has no fabric/crossbar clock in NVAPI/NVML; this row shows the SM (Processor)
-        // domain clock, with the NVAPI bus / memory-controller utilization as its fabric-activity pair.
+        // HWiNFO's own "GPU Crossbar Clock" reading; NVAPI/NVML have no such domain, so the
+        // SM clock is only ever a fallback when HWiNFO isn't publishing.
         new() { Id = "gpu_crossbar",    Label = "CROSSBAR CLOCK", Enabled = true },
-        new() { Id = "gpu_bus",         Label = "BUS LOAD",   Enabled = true },
-        new() { Id = "gpu_mem_ctrl",    Label = "MEM CTRL LOAD", Enabled = true },
         new() { Id = "gpu_fan",         Label = "FAN",        Enabled = false },
         new() { Id = "gpu_power",       Label = "GPU PWR",    Enabled = false },
         new() { Id = "ram",             Label = "RAM",        Enabled = true },
