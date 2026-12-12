@@ -93,7 +93,7 @@ on an RTX 4080 with driver-side save, read-back and restore.
 
 ## Latency and frame generation
 
-The FPS group has three extra rows (Settings → Metrics, listed under the FPS group at the bottom):
+The FPS group has one extra row (Settings → Metrics, listed under the FPS group at the bottom):
 
 - **LATENCY** — a number on its own, not read off the frametime graph. PresentMon is asked for an
   input→display measurement first (`MsClickToPhotonLatency`, then `MsAllInputToPhotonLatency`: the
@@ -102,19 +102,15 @@ The FPS group has three extra rows (Settings → Metrics, listed under the FPS g
   that frame. The row shows the median of the frames in the window, so one bad frame does not move
   it. It reads `NA` while capturing if PresentMon produced no latency for that game, and stays hidden
   entirely when no capture is running.
-- **FRAME GEN FPS** and **FRAME GEN LATENCY** — what frame generation (DLSS Frame Generation, FSR 3)
-  does to the numbers above. **FRAME GEN FPS is the frame rate actually put on screen**, i.e. the rate
-  of everything presented, rendered and generated together, while **FPS / 1% LOW / FRAME TIME above
-  describe only the frames the game rendered** — with 2x generation on a 60 fps game, FPS reads ~60 and
-  FRAME GEN FPS reads ~120. FRAME GEN LATENCY is the same total system latency as **LATENCY** (a
-  generated frame is not a shorter pipeline, it is the same click-to-display path), shown only while
-  generation is running. Capture runs with PresentMon's `--track_frame_type` so the `FrameType`
-  column is available; anything other than `Application` counts as generated. Both rows show `NA`
-  until frame generation is detected, so they are visible in the HUD before you turn it on.
-  An older PresentMon build that rejects `--track_frame_type` is retried without the flag; FPS,
-  1% low and frametime keep working and the two frame-gen rows stay `NA`.
-  `tools/FrameMathCheck` replays a synthetic 2x/3x generation stream through the shipped maths and
-  prints the rendered and displayed rates it derives.
+**FPS, 1% LOW, FRAME TIME and the graph are the game's own frame rate.** Frames that a driver or SDK
+generated on top of the game's work (DLSS Frame Generation, FSR 3) are not counted, so with 2x
+generation on a game rendering 60 fps the HUD reads 60, not 120. Capture runs with PresentMon's
+`--track_frame_type` so the `FrameType` column is available and anything other than `Application`
+counts as generated; `MsBetweenPresents` is the gap to the *previous* present, so the rate the game
+rendered at is rebuilt by summing the presents between two `Application` frames. An older PresentMon
+build that rejects `--track_frame_type` is retried without the flag, in which case frame types are
+unknown and FPS falls back to everything presented. `tools/FrameMathCheck` replays a synthetic
+2x/3x generation stream through the shipped maths and prints the rates it derives.
 
 Settings → FPS shows which latency source is supplying the numbers and which frame type labels the
 capture reported, so a missing row can be told apart from a broken capture. `tools/PmLatencyCheck`

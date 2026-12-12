@@ -142,11 +142,9 @@ public partial class OverlayWindow : Window
         "fps" => f.Fps is { } v ? v.ToString("F0") : "",
         "fps_low" => f.Low1 is { } l ? l.ToString("F0") : "",
         "frametime" => f.FrameTimeMs is { } t ? t.ToString("F1") + " ms" : "",
-        // Latency and the frame-gen split show NA while capturing (they are measured, just not
-        // available for this game) and stay blank entirely when no capture is running.
+        // Latency shows NA while capturing (it is measured, just not available for this game) and
+        // stays blank entirely when no capture is running.
         "latency" => f.LatencyMs is { } lm ? lm.ToString("F1") + " ms" : (f.HasFrameData ? "NA" : ""),
-        "fg_fps" => f.FrameGenFps is { } gf ? gf.ToString("F0") : (f.HasFrameData ? "NA" : ""),
-        "fg_latency" => f.FrameGenLatencyMs is { } gl ? gl.ToString("F1") + " ms" : (f.HasFrameData ? "NA" : ""),
         "cpu_load" => s.CpuLoad is { } c ? c.ToString("F0") + " %" : "",
         "cpu_temp" => s.CpuTemp is { } t2 ? t2.ToString("F0") + " °C" : "",
         "cpu_clock" => s.CpuClock is { } k ? k.ToString("F0") + " MHz" : "",

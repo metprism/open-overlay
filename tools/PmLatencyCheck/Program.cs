@@ -3,7 +3,7 @@ using System.Reflection;
 using StrataHud.Services;
 
 // Feeds a saved PresentMon CSV (from --track_frame_type) through the overlay's real parser and
-// prints what the HUD would show: fps, 1% low, frametime, latency, frame-gen fps + latency.
+// prints what the HUD would show: fps, 1% low, frametime and latency.
 // Usage: PmLatencyCheck [csvPath]
 
 string csv = args.Length > 0 ? args[0] : Path.Combine(Path.GetTempPath(), "pmhdr2.txt");
@@ -33,8 +33,6 @@ Console.WriteLine($"fps        : {(s.Fps is { } f ? f.ToString("F1") : "NA")}");
 Console.WriteLine($"1% low     : {(s.Low1 is { } l ? l.ToString("F1") : "NA")}");
 Console.WriteLine($"frametime  : {(s.FrameTimeMs is { } t ? t.ToString("F2") + " ms" : "NA")}");
 Console.WriteLine($"latency    : {(s.LatencyMs is { } lm ? lm.ToString("F2") + " ms" : "NA")}  source={s.LatencySource}");
-Console.WriteLine($"framegen fps: {(s.FrameGenFps is { } gf ? gf.ToString("F1") : "NA")}");
-Console.WriteLine($"framegen lat: {(s.FrameGenLatencyMs is { } gl ? gl.ToString("F2") + " ms" : "NA")}");
 Console.WriteLine($"frame types : {(s.FrameTypes.Length == 0 ? "none" : s.FrameTypes)}");
 Console.WriteLine($"has data   : {s.HasFrameData}");
 return 0;

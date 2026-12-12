@@ -15,7 +15,7 @@ for (int i = 0; i < seconds; i++)
 {
     Thread.Sleep(1000);
     var st = svc.GetStats();
-    Console.WriteLine($"[{i + 1}s] running={svc.IsRunning} target='{svc.TargetApp}' fps={(st.Fps is { } f ? f.ToString("F1") : "NA")} ft={(st.FrameTimeMs is { } t ? t.ToString("F2") : "NA")} lat={(st.LatencyMs is { } l ? l.ToString("F2") : "NA")} fg={(st.FrameGenFps is { } g ? g.ToString("F1") : "NA")} times={svc.GetFrameTimes(480).Length}");
+    Console.WriteLine($"[{i + 1}s] running={svc.IsRunning} target='{svc.TargetApp}' fps={(st.Fps is { } f ? f.ToString("F1") : "NA")} ft={(st.FrameTimeMs is { } t ? t.ToString("F2") : "NA")} lat={(st.LatencyMs is { } l ? l.ToString("F2") : "NA")} types={(st.FrameTypes.Length == 0 ? "none" : st.FrameTypes)} times={svc.GetFrameTimes(480).Length}");
 }
 Console.WriteLine("status : " + svc.Status);
 Console.WriteLine("diagnostics: " + svc.Diagnostics);

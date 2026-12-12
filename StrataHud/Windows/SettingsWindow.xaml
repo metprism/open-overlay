@@ -231,7 +231,7 @@
                             <TextBox x:Name="TxtPresentMonPath"/>
                         </DockPanel>
                         <TextBlock Foreground="#66FFFFFF" TextWrapping="Wrap" Margin="0,6,0,0"
-                                   Text="Leave this box empty and the overlay finds PresentMon itself — the copy that ships with Open Overlay, otherwise one already installed on this PC. Capture starts automatically when the overlay starts, so FPS, frametime, latency and the frame generation rows work without changing anything here. Fill it in only if you want a specific presentmon.exe."/>
+                                   Text="Leave this box empty and the overlay finds PresentMon itself — the copy that ships with Open Overlay, otherwise one already installed on this PC. Capture starts automatically when the overlay starts, so FPS, frametime and latency work without changing anything here. Fill it in only if you want a specific presentmon.exe."/>
                         <TextBlock Text="PROCESS FILTER (optional, e.g. game.exe)" Style="{StaticResource SectionHeader}"/>
                         <TextBox x:Name="TxtProcFilter"/>
                         <TextBlock Text="NVIDIA FRAME LIMITER (DRIVER-LEVEL)" Style="{StaticResource SectionHeader}"/>

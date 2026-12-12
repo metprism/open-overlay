@@ -30,23 +30,17 @@ public class PresentMonService : IDisposable
     }
 
     /// <summary>Aggregated frame stats for the tracked process, newest window only.
-    /// FPS / 1% LOW / FRAME TIME describe the frames the GAME rendered (before frame generation);
-    /// FRAME GEN FPS / FRAME GEN LATENCY describe what actually ends up on screen.</summary>
+    /// They describe the frames the GAME or application rendered itself; frames a driver or SDK
+    /// generated on top (DLSS/FSR frame generation) are not counted into FPS.</summary>
     public sealed class FrameStats
     {
-        /// <summary>Rate of game-rendered frames. With frame generation on this is the rate
-        /// BEFORE it multiplies them; without it, it is simply the frame rate.</summary>
+        /// <summary>Rate of the application's own rendered frames. With frame generation on this is
+        /// the rate BEFORE it multiplies them; without it, it is simply the frame rate.</summary>
         public double? Fps;
         public double? Low1;
         public double? FrameTimeMs;
         /// <summary>Median input→display latency (falls back to present→display). Null when no frame had one.</summary>
         public double? LatencyMs;
-        /// <summary>Rate of everything presented, i.e. the frame rate the display actually shows
-        /// after frame generation. Null (shown as NA) until generated frames are detected.</summary>
-        public double? FrameGenFps;
-        /// <summary>Total system latency while frame generation is running (same measurement as
-        /// LatencyMs). Null (NA) when frame generation is off.</summary>
-        public double? FrameGenLatencyMs;
         /// <summary>True while PresentMon is delivering frames, so the HUD can tell "no data yet" from "not measured".</summary>
         public bool HasFrameData;
         /// <summary>Which PresentMon column the latency numbers came from, for diagnostics.</summary>
@@ -122,8 +116,8 @@ public class PresentMonService : IDisposable
     }
 
     /// <summary>
-    /// Average FPS over the trailing window for the tracked process, 1% low, average frametime,
-    /// display latency, and the frame-generation split (DLSS/FSR generated frames vs rendered ones).
+    /// Average FPS over the trailing window for the tracked process, 1% low, average frametime and
+    /// display latency, all measured on the frames the application rendered itself.
     /// Target selection: the configured process filter if set, else the foreground window's process,
     /// else the most actively presenting process. Nulls when no data.
     /// </summary>
@@ -144,43 +138,23 @@ public class PresentMonService : IDisposable
             TargetApp = target.Name;
             var frames = target.Frames;
 
-            int generated = 0;
-            double outputSum = 0;
-            foreach (var f in frames)
-            {
-                outputSum += f.Ms;
-                if (f.Generated) generated++;
-            }
-
-            // Everything presented (rendered + generated) is what the display actually shows.
-            var outputAvg = outputSum / frames.Count;
-            var outputSorted = Sorted(frames, f => f.Ms);
+            var allPresents = Sorted(frames, f => f.Ms);
 
             // The game's own frames. MsBetweenPresents is the gap to the PREVIOUS present, which
             // with frame generation is usually a generated frame, so the rate the game rendered at
             // has to be rebuilt by summing the presents between two game frames.
             var rendered = RenderedIntervals(frames);
-            List<double> source = rendered.Count >= 2 ? rendered : outputSorted;
+            List<double> source = rendered.Count >= 2 ? rendered : allPresents;
             double avg = Average(source);
-            double fps = 1000.0 / avg;
 
             var sortedSource = new List<double>(source);
             sortedSource.Sort();
 
-            stats.Fps = fps;
+            stats.Fps = 1000.0 / avg;
             stats.Low1 = Percentile(sortedSource, 0.99) is { } p99 && p99 > 0 ? 1000.0 / p99 : null;
             stats.FrameTimeMs = avg;
 
-            stats.LatencyMs = MedianLatency(frames, generatedOnly: false);
-
-            if (_frameTypeColumn >= 0 && generated > 0)
-            {
-                // Frame generation is running: report the frame rate it puts on screen and the
-                // total system latency of that output (the same input→display measurement the
-                // LATENCY row uses — a generated frame is not a separate, shorter pipeline).
-                stats.FrameGenFps = 1000.0 / outputAvg;
-                stats.FrameGenLatencyMs = stats.LatencyMs;
-            }
+            stats.LatencyMs = MedianLatency(frames);
 
             return stats;
         }
@@ -231,11 +205,11 @@ public class PresentMonService : IDisposable
 
     /// <summary>Median latency (ms) over the frames that have one; null if none do. Median rather than
     /// mean because a single dropped or uncaptured frame skews a 250-sample window badly.</summary>
-    private static double? MedianLatency(List<Frame> frames, bool generatedOnly)
+    private static double? MedianLatency(List<Frame> frames)
     {
         var vals = new List<double>(frames.Count);
         foreach (var f in frames)
-            if (!double.IsNaN(f.LatencyMs) && (!generatedOnly || f.Generated)) vals.Add(f.LatencyMs);
+            if (!double.IsNaN(f.LatencyMs)) vals.Add(f.LatencyMs);
         if (vals.Count == 0) return null;
         vals.Sort();
         return vals[vals.Count / 2];
@@ -549,7 +523,8 @@ public class PresentMonService : IDisposable
 
     /// <summary>
     /// A PresentMon build older than 2.x rejects --track_frame_type and exits immediately. Fall back
-    /// to the flags that work there (FPS/frametime stay available; the frame-gen rows stay NA).
+    /// to the flags that work there (FPS/frametime stay available, but frame types are unknown, so a
+    /// frame-generated game may report its presented rate instead of the rate it rendered at).
     /// Returns true when the retry was started.
     /// </summary>
     private bool RetryWithoutFrameTypeTracking()
@@ -578,8 +553,8 @@ public class PresentMonService : IDisposable
     private static string BuildArguments(string processFilter, bool trackFrameTypes)
     {
         // --track_frame_type adds the FrameType column (Application vs driver/SDK generated), which
-        // is what the frame-generation rows read. Older PresentMon builds reject it; Start() retries
-        // without it in that case.
+        // is how FPS can report the frames the application rendered rather than the frames frame
+        // generation put on screen. Older PresentMon builds reject it; Start() retries without it.
         //
         // --session_name keeps our ETW trace session separate. PresentMon's default session is named
         // "PresentMon", and a session left behind by a killed capture (or another tool) makes a new
