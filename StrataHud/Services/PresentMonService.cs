@@ -39,6 +39,17 @@ public class PresentMonService : IDisposable
     /// <summary>Path + filter of the currently running capture, for change detection.</summary>
     public string CurrentSource { get; private set; } = "";
 
+    /// <summary>PresentMon console build shipped in third_party/PresentMon and copied next to
+    /// OpenOverlay.exe. Keep this in step with the Content item in StrataHud.csproj.</summary>
+    public const string BundledVersion = "2.6.1";
+    public const string BundledFileName = "PresentMon-2.6.1-x64.exe";
+
+    /// <summary>The copy that ships with the overlay, under &lt;app folder&gt;\presentmon\.</summary>
+    public static string BundledExe =>
+        Path.Combine(AppContext.BaseDirectory, "presentmon", BundledFileName);
+
+    public static bool BundledExeExists => File.Exists(BundledExe);
+
     /// <summary>Human-readable snapshot of internal state, for diagnostics.</summary>
     public string Diagnostics
     {
@@ -181,10 +192,11 @@ public class PresentMonService : IDisposable
     /// <summary>
     /// Resolve the user-supplied path to an actual presentmon executable.
     /// Accepts the exe itself, or a folder containing it (picks presentmon*.exe).
+    /// An empty path means "use the copy shipped next to OpenOverlay.exe".
     /// </summary>
     private static string? ResolveExe(string path)
     {
-        if (string.IsNullOrWhiteSpace(path)) return null;
+        if (string.IsNullOrWhiteSpace(path)) return BundledExeExists ? BundledExe : null;
         path = path.Trim().Trim('"');
 
         if (Directory.Exists(path))
@@ -208,6 +220,10 @@ public class PresentMonService : IDisposable
     /// </summary>
     public static string? AutoDetect()
     {
+        // The bundled copy is the pinned, known-good build (it accepts --output_stdout and is the
+        // one the release was tested with), so it wins over anything found on the system.
+        if (BundledExeExists) return BundledExe;
+
         var roots = new List<string>();
         var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         var pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
@@ -289,7 +305,9 @@ public class PresentMonService : IDisposable
         var exe = ResolveExe(exePath);
         if (exe == null)
         {
-            Status = $"No PresentMon executable found at \"{exePath}\" — browse to presentmon.exe (or its folder) in Settings → FPS";
+            Status = string.IsNullOrWhiteSpace(exePath)
+                ? $"No bundled PresentMon at \"{BundledExe}\" and none configured — browse to presentmon.exe in Settings → FPS"
+                : $"No PresentMon executable found at \"{exePath}\" — browse to presentmon.exe (or its folder) in Settings → FPS";
             return false;
         }
 

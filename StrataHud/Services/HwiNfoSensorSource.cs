@@ -1,3 +1,4 @@
+using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Text;
 
@@ -58,6 +59,57 @@ public sealed class HwiNfoSensorSource : IDisposable
     public bool IsAvailable
     {
         get { lock (_gate) return _map != null; }
+    }
+
+    /// <summary>Oldest HWiNFO build verified to publish everything the overlay reads from it:
+    /// the GPU hot spot and the NVIDIA "GPU Crossbar Clock" reading. HWiNFO 8.16 (build 5600)
+    /// is that baseline; older builds predate the crossbar reading.</summary>
+    public static readonly Version MinRequiredVersion = new(8, 16, 5600);
+
+    /// <summary>Version of the HWiNFO64 install found on this machine, or null if not installed.</summary>
+    public static Version? InstalledVersion()
+    {
+        var exe = InstalledExecutable();
+        if (exe == null) return null;
+        try
+        {
+            string? v = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileVersion;
+            if (string.IsNullOrWhiteSpace(v)) return null;
+            // HWiNFO reports "8.16-5600"; Version wants "8.16.5600".
+            return Version.TryParse(v.Replace('-', '.'), out var parsed) ? parsed : null;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Path to HWiNFO64.EXE if it is installed, else null. HWiNFO is freeware and is
+    /// never shipped with the overlay, so this only locates an existing install.</summary>
+    public static string? InstalledExecutable()
+    {
+        foreach (var folder in new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "HWiNFO64"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "HWiNFO64"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "HWiNFO"),
+        })
+        {
+            var exe = Path.Combine(folder, "HWiNFO64.EXE");
+            if (File.Exists(exe)) return exe;
+        }
+        var onPath = System.Diagnostics.Process.GetProcessesByName("HWiNFO64")
+            .Select(p => { try { return p.MainModule?.FileName; } catch { return null; } })
+            .FirstOrDefault(f => f != null && File.Exists(f!));
+        return onPath;
+    }
+
+    /// <summary>One-line status about the HWiNFO install, for the settings UI and logs.</summary>
+    public static string VersionStatus()
+    {
+        var found = InstalledVersion();
+        if (found == null)
+            return "HWiNFO not found — install HWiNFO 64 (free) and enable Settings -> Integration -> Shared Memory Support";
+        if (found < MinRequiredVersion)
+            return $"HWiNFO {found} found, but {MinRequiredVersion} or newer is required for the hot spot and CROSSBAR CLOCK readings";
+        return $"HWiNFO {found} found";
     }
 
     /// <summary>

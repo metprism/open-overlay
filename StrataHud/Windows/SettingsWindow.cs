@@ -135,7 +135,9 @@ public partial class SettingsWindow : Window
             if (found != null)
             {
                 TxtPresentMonPath.Text = found;
-                TxtFpsStatus.Text = $"Found PresentMon console app: {found}";
+                TxtFpsStatus.Text = PresentMonService.BundledExeExists
+                    ? $"Using the PresentMon {PresentMonService.BundledVersion} build shipped with Open Overlay: {found}"
+                    : $"Found PresentMon console app: {found}";
             }
             else
             {
@@ -446,9 +448,13 @@ public partial class SettingsWindow : Window
     {
         if (HardwareMonitor.HotSpotMode.Equals("BuiltIn", StringComparison.OrdinalIgnoreCase))
             return "HWiNFO is not read (Built-in only).";
+
+        // HWiNFO is freeware and is never shipped with the overlay, so the most we can do is
+        // report what is installed and whether it is new enough to publish the readings we use.
+        var version = HwiNfoSensorSource.VersionStatus();
         if (HardwareMonitor.HWiNFOConnected)
-            return "HWiNFO shared memory: connected.";
-        return "HWiNFO shared memory: not found. Open HWiNFO → Settings → Integration → enable “Shared Memory Support” (free builds switch it off after 12 hours).";
+            return $"{version}; shared memory: connected.";
+        return $"{version}; shared memory not found — open HWiNFO → Settings → Integration → enable “Shared Memory Support” (free builds switch it off after 12 hours).";
     }
 
     private void ApplyToConfig()

@@ -29,4 +29,16 @@
     <NoWarn>NU1605</NoWarn>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- Pinned PresentMon console build shipped with the overlay so FPS/frametime works without
+         the user installing CapFrameX or Intel PresentMon first. Keep this in step with
+         PresentMonService.PresentMonVersion. -->
+    <Content Include="..\third_party\PresentMon\PresentMon-2.6.1-x64.exe"
+             Link="presentmon\PresentMon-2.6.1-x64.exe"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\third_party\PresentMon\LICENSE.txt"
+             Link="presentmon\LICENSE.txt"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
