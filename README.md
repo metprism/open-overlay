@@ -50,6 +50,12 @@ dotnet publish StrataHud -c Release -r win-x64 --self-contained false
 
 - **CPU / GPU / RAM / VRAM** — LibreHardwareMonitor. VRAM is reported in MiB, converted from the
   raw byte counters the NVIDIA driver exposes.
+- **CPU temperature and clocks** — come from the AMD SMU performance-monitor table, so they need a
+  ring0 driver. LibreHardwareMonitor defaults to its own HAWK driver; when that one cannot be opened
+  the CPU group reports no temperature at all and every clock as null/0, so the overlay switches the
+  open session to the **PawnIO** driver (a separately installed, signed service) and reads the SMU
+  table through it. Verified on a Ryzen 7 9800X3D: CPU TEMP 48 °C (Tctl/Tdie), CPU CLOCK from the
+  per-core clocks, CPU BOOST 5425 MHz. If neither driver is available those rows simply stay hidden.
 - **GPU hot spot** — LibreHardwareMonitor when the driver exposes it, otherwise HWiNFO's shared
   memory (`Global\HWiNFO_SENS_SM2`). Choose the behaviour with tray → Settings → Metrics →
   **HOT SPOT SOURCE** (Automatic / HWiNFO only / Built-in only). For the HWiNFO path: run HWiNFO 64

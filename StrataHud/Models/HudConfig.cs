@@ -78,9 +78,8 @@ public class HudConfig
     {
         new() { Id = "cpu_load",        Label = "CPU",        Enabled = true },
         new() { Id = "cpu_temp",        Label = "CPU TEMP",   Enabled = true },
-        new() { Id = "cpu_clock",       Label = "CPU CLOCK",  Enabled = false },
+        new() { Id = "cpu_clock",       Label = "CPU CLOCK",  Enabled = true },
         new() { Id = "cpu_boost",       Label = "CPU BOOST",  Enabled = true },
-        new() { Id = "cpu_fabric",      Label = "FABRIC CLOCK", Enabled = true },
         new() { Id = "cpu_power",       Label = "CPU PWR",    Enabled = false },
         new() { Id = "gpu_load",        Label = "GPU",        Enabled = true },
         new() { Id = "gpu_temp",        Label = "GPU TEMP",   Enabled = true },

@@ -151,7 +151,6 @@ public partial class OverlayWindow : Window
         "cpu_temp" => s.CpuTemp is { } t2 ? t2.ToString("F0") + " °C" : "",
         "cpu_clock" => s.CpuClock is { } k ? k.ToString("F0") + " MHz" : "",
         "cpu_boost" => s.CpuBoost is { } kb ? kb.ToString("F0") + " MHz" : "",
-        "cpu_fabric" => s.CpuFabricClock is { } fc ? fc.ToString("F0") + " MHz" : "",
         "cpu_power" => s.CpuPower is { } p ? p.ToString("F0") + " W" : "",
         "gpu_load" => s.GpuLoad is { } g ? g.ToString("F0") + " %" : "",
         "gpu_temp" => s.GpuTemp is { } t3 ? t3.ToString("F0") + " °C" : "",

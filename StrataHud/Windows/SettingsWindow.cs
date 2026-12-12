@@ -86,7 +86,6 @@ public partial class SettingsWindow : Window
     {
         ["fps"] = "144", ["fps_low"] = "101", ["frametime"] = "6.9 ms",
         ["cpu_load"] = "23 %", ["cpu_temp"] = "58 °C", ["cpu_clock"] = "4500 MHz", ["cpu_boost"] = "5200 MHz", ["cpu_power"] = "65 W",
-        ["cpu_fabric"] = "2033 MHz",
         ["gpu_load"] = "87 %", ["gpu_temp"] = "64 °C", ["gpu_hotspot"] = "78 °C",
         ["gpu_memtemp"] = "70 °C", ["gpu_voltage"] = "1.050 V", ["gpu_clock"] = "2619 MHz",
         ["gpu_fan"] = "1450 RPM", ["gpu_power"] = "210 W", ["vram_clock"] = "11202 MHz",

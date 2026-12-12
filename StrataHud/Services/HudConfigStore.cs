@@ -46,6 +46,11 @@ public static class HudConfigStore
                         cfg.Metrics.Insert(insertAt, def);
                         known.Add(def.Id);
                     }
+                    // Drop ids this version no longer provides (retired rows such as the old
+                    // FABRIC CLOCK), so a saved config does not resurrect them.
+                    var currentIds = defaults.Select(d => d.Id).ToHashSet();
+                    cfg.Metrics.RemoveAll(m => !currentIds.Contains(m.Id));
+
                     // Keep the FPS group at the bottom (stable sort preserves other order).
                     cfg.Metrics = cfg.Metrics
                         .OrderBy(m => HudConfig.IsFpsGroup(m.Id) ? 1 : 0)

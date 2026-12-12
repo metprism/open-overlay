@@ -1,4 +1,5 @@
 using LibreHardwareMonitor.Hardware;
+using LibreHardwareMonitor.KernelDriver;
 
 namespace StrataHud.Services;
 
@@ -6,7 +7,6 @@ namespace StrataHud.Services;
 public class HardwareSnapshot
 {
     public double? CpuLoad, CpuTemp, CpuClock, CpuPower, CpuBoost;        // %, degC, MHz, W, MHz
-    public double? CpuFabricClock;                                        // MHz (Infinity Fabric / "crossbar" clock, FCLK)
     public double? GpuCrossbarClock;                                      // MHz (HWiNFO "GPU Crossbar Clock"; NVML SM clock only as fallback)
     public double? GpuLoad, GpuTemp, GpuClock, GpuFan, GpuPower; // %, degC, MHz, RPM, W
     public double? GpuVoltage, GpuHotSpot, GpuMemTemp;           // V, degC, degC
@@ -29,6 +29,9 @@ public class HardwareMonitor : IDisposable
     private readonly NvmlSource _nvml = new();
     private readonly object _lock = new();
     private HardwareSnapshot _snapshot = new();
+    private bool _computerOpened;
+    private bool _ring0Retried;
+    private int _polls;
 
     /// <summary>"Auto" (built-in first, HWiNFO fallback), "HWiNFO" (HWiNFO only), "BuiltIn". Set from config.</summary>
     public static string HotSpotMode { get; set; } = "Auto";
@@ -40,7 +43,9 @@ public class HardwareMonitor : IDisposable
     {
         _computer.IsCpuEnabled = true;
         _computer.IsGpuEnabled = true;
-        try { _computer.Open(); } catch { /* access may be restricted; HUD just shows what it can */ }
+        try { _computer.Open(); _computerOpened = true; } catch { /* access may be restricted; HUD just shows what it can */ }
+
+        SelectRing0Driver();
 
         foreach (var hw in _computer.Hardware)
         {
@@ -57,10 +62,46 @@ public class HardwareMonitor : IDisposable
         get { lock (_lock) return Clone(_snapshot); }
     }
 
+    /// <summary>
+    /// Ryzen CPU temperature and clock sensors come out of the SMU performance-monitor table,
+    /// which needs a ring0 driver. LibreHardwareMonitor can use its own HAWK driver or the
+    /// separately installed PawnIO service, and it defaults to HAWK. Where HAWK is not usable
+    /// the CPU group comes back with no temperature sensor at all and every clock reading null
+    /// or 0, so if that happens the open session is switched to PawnIO. Switching is only done
+    /// when the default backend produced no usable CPU temperature, so machines where HAWK works
+    /// keep using it.
+    /// </summary>
+    private void SelectRing0Driver()
+    {
+        if (!_computerOpened || HasCpuTemperature()) return;
+
+        try
+        {
+            _computer.SwitchHardwareDriver(HardwareDriverKind.PawnIo);
+        }
+        catch
+        {
+            // PawnIO is not installed or could not be opened. SwitchHardwareDriver restores
+            // the previous driver and reopens the session on failure, so just keep polling.
+        }
+    }
+
+    /// <summary>True when the CPU group publishes at least one plausible temperature reading.</summary>
+    private bool HasCpuTemperature()
+    {
+        foreach (var hw in _computer.Hardware)
+        {
+            if (hw.HardwareType != HardwareType.Cpu) continue;
+            try { hw.Update(); } catch { }
+            foreach (var s in hw.Sensors)
+                if (s.SensorType == SensorType.Temperature && s.Value is > 0) return true;
+        }
+        return false;
+    }
+
     private static HardwareSnapshot Clone(HardwareSnapshot s) => new()
     {
         CpuLoad = s.CpuLoad, CpuTemp = s.CpuTemp, CpuClock = s.CpuClock, CpuPower = s.CpuPower, CpuBoost = s.CpuBoost,
-        CpuFabricClock = s.CpuFabricClock,
         GpuCrossbarClock = s.GpuCrossbarClock,
         GpuLoad = s.GpuLoad, GpuTemp = s.GpuTemp, GpuClock = s.GpuClock, GpuFan = s.GpuFan, GpuPower = s.GpuPower,
         GpuVoltage = s.GpuVoltage, GpuHotSpot = s.GpuHotSpot, GpuMemTemp = s.GpuMemTemp,
@@ -92,6 +133,14 @@ public class HardwareMonitor : IDisposable
             snap.Available = snap.CpuLoad.HasValue || snap.GpuLoad.HasValue || snap.RamUsed.HasValue;
 
             lock (_lock) _snapshot = snap;
+
+            // Give the ring0 driver selection one more chance if the first pass produced no
+            // CPU temperature at all (a driver that was busy while the app started).
+            if (!snap.CpuTemp.HasValue && !_ring0Retried && ++_polls >= 5)
+            {
+                _ring0Retried = true;
+                SelectRing0Driver();
+            }
         }
         catch
         {
@@ -152,7 +201,6 @@ public class HardwareMonitor : IDisposable
     {
         double? load = null, temp = null, power = null;
         double? clock = null;
-        double? fabric = null;
         double avgEffective = 0; bool hasAvgEffective = false; // "Cores (Average Effective)"
         double avgClock = 0; bool hasAvg = false;              // "Cores (Average)"
         double coreSum = 0; int coreCount = 0; double coreMax = 0;                 // per-core clocks (effective or raw)
@@ -174,13 +222,7 @@ public class HardwareMonitor : IDisposable
                     if (v > 0) temp = Math.Max(temp ?? 0, v);
                     break;
                 case SensorType.Clock:
-                    if (s.Name.Equals("Fabric", StringComparison.OrdinalIgnoreCase))
-                    {
-                        // Infinity Fabric clock (FCLK) — the chip's interconnect/"crossbar" clock,
-                        // exposed by the AMD SMU performance-monitor table on supported Ryzen parts.
-                        if (v > 0) fabric = Math.Max(fabric ?? 0, v);
-                    }
-                    else if (s.Name.Contains("Average Effective", StringComparison.OrdinalIgnoreCase))
+                    if (s.Name.Contains("Average Effective", StringComparison.OrdinalIgnoreCase))
                     { avgEffective = v; hasAvgEffective = true; }
                     else if (s.Name.Contains("Average", StringComparison.OrdinalIgnoreCase))
                     { avgClock = v; hasAvg = true; }
@@ -212,7 +254,6 @@ public class HardwareMonitor : IDisposable
         snap.CpuClock = clock;
         snap.CpuBoost = coreMax > 0 ? coreMax : null;
         snap.CpuPower = power;
-        snap.CpuFabricClock = fabric;
     }
 
     private void PollGpu(IHardware gpu, HardwareSnapshot snap)
