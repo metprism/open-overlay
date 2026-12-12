@@ -226,6 +226,10 @@ public partial class OverlayWindow : Window
         base.OnSourceInitialized(e);
         var handle = new WindowInteropHelper(this).Handle;
         SetWindowLong(handle, GWL_EXSTYLE, GetWindowLong(handle, GWL_EXSTYLE) | WS_EX_TOOLWINDOW);
+        // ApplyConfig() runs from the constructor, before this window has a native handle, so
+        // click-through was silently skipped there and the HUD swallowed every click on its own
+        // area. The extended style can only be set once the HWND exists.
+        ApplyClickThrough();
         HwndSource.FromHwnd(handle)?.AddHook(WndProc);
         RegisterHotKey(handle, 0xF10, 0, 0x79 /* VK_F10 */);
     }
@@ -259,6 +263,7 @@ public partial class OverlayWindow : Window
         var handle = new WindowInteropHelper(this).Handle;
         if (handle == IntPtr.Zero) return;
         SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        ApplyClickThrough(); // self-healing: some tools reset the extended style
     }
 
     private void ApplyClickThrough()
