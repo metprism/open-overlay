@@ -90,6 +90,7 @@ public partial class SettingsWindow : Window
         ["gpu_memtemp"] = "70 °C", ["gpu_voltage"] = "1.050 V", ["gpu_clock"] = "2619 MHz",
         ["gpu_fan"] = "1450 RPM", ["gpu_power"] = "210 W", ["vram_clock"] = "11202 MHz",
         ["ram"] = "8.2 / 16 GiB", ["vram"] = "12288 / 16384 MB",
+        ["gpu_crossbar"] = "2619 MHz", ["gpu_bus"] = "12 %", ["gpu_mem_ctrl"] = "34 %",
     };
 
     public SettingsWindow(HudConfig config, OverlayWindow overlay, PresentMonService fps)

@@ -7,6 +7,8 @@ public class HardwareSnapshot
 {
     public double? CpuLoad, CpuTemp, CpuClock, CpuPower, CpuBoost;        // %, degC, MHz, W, MHz
     public double? CpuFabricClock;                                        // MHz (Infinity Fabric / "crossbar" clock, FCLK)
+    public double? GpuCrossbarClock;                                      // MHz (NVIDIA SM/processor domain: the nearest readable stand-in for a crossbar clock)
+    public double? GpuBusLoad, GpuMemCtrlLoad;                           // % (NVAPI BusInterface / FrameBuffer utilization domains)
     public double? GpuLoad, GpuTemp, GpuClock, GpuFan, GpuPower; // %, degC, MHz, RPM, W
     public double? GpuVoltage, GpuHotSpot, GpuMemTemp;           // V, degC, degC
     public double? GpuVramClock;                                  // MHz
@@ -58,6 +60,7 @@ public class HardwareMonitor : IDisposable
     {
         CpuLoad = s.CpuLoad, CpuTemp = s.CpuTemp, CpuClock = s.CpuClock, CpuPower = s.CpuPower, CpuBoost = s.CpuBoost,
         CpuFabricClock = s.CpuFabricClock,
+        GpuCrossbarClock = s.GpuCrossbarClock, GpuBusLoad = s.GpuBusLoad, GpuMemCtrlLoad = s.GpuMemCtrlLoad,
         GpuLoad = s.GpuLoad, GpuTemp = s.GpuTemp, GpuClock = s.GpuClock, GpuFan = s.GpuFan, GpuPower = s.GpuPower,
         GpuVoltage = s.GpuVoltage, GpuHotSpot = s.GpuHotSpot, GpuMemTemp = s.GpuMemTemp,
         GpuVramClock = s.GpuVramClock,
@@ -214,7 +217,9 @@ public class HardwareMonitor : IDisposable
     private static void PollGpu(IHardware gpu, HardwareSnapshot snap)
     {
         double? load = null, temp = null, fan = null, power = null, vramUsed = null, vramTotal = null;
-        double? voltage = null, hotSpot = null, memTemp = null, vramClock = null;
+        double? voltage = null, hotSpot = null, memTemp = null, vramClock = null, crossbarClock = null;
+        double busSum = 0, memCtrlSum = 0;
+        int busCount = 0, memCtrlCount = 0;
         double clockSum = 0;
         int clockCount = 0;
 
@@ -225,9 +230,22 @@ public class HardwareMonitor : IDisposable
 
                 switch (s.SensorType)
                 {
+                    // NVAPI utilization domains (NvidiaGpu.cs GetUtilizationDomainName):
+                    // "GPU Bus" = BusInterface, "GPU Memory Controller" = FrameBuffer. These are
+                    // the only fabric-flavoured NVIDIA metrics that exist (percent, never a clock),
+                    // so they get their own rows instead of feeding the core-load max.
+                    case SensorType.Load when s.Name.Contains("Bus", StringComparison.OrdinalIgnoreCase):
+                        busSum += v; busCount++;
+                        break;
+                    case SensorType.Load when s.Name.Contains("Memory Controller", StringComparison.OrdinalIgnoreCase):
+                        memCtrlSum += v; memCtrlCount++;
+                        break;
                     case SensorType.Load when s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase)
-                        || s.Name.Contains("GPU", StringComparison.OrdinalIgnoreCase)
                         || s.Name.Contains("3D", StringComparison.OrdinalIgnoreCase):
+                        // Only the compute-engine load. A plain "GPU" match would also swallow
+                        // "GPU Memory" (VRAM occupancy, 95%+ while gaming), "GPU Power" and
+                        // "GPU Board Power", which LHM reports as Load sensors and which inflated
+                        // the GPU row to the VRAM number.
                         load = Math.Max(load ?? 0, v);
                         break;
                     case SensorType.Temperature when s.Name.Contains("Hot Spot", StringComparison.OrdinalIgnoreCase):
@@ -249,6 +267,13 @@ public class HardwareMonitor : IDisposable
                     case SensorType.Clock when s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase)
                         || s.Name.Contains("Graphics", StringComparison.OrdinalIgnoreCase):
                         clockSum += v; clockCount++;
+                        break;
+                    case SensorType.Clock when s.Name.Contains("Shader", StringComparison.OrdinalIgnoreCase)
+                        || s.Name.Contains("Processor", StringComparison.OrdinalIgnoreCase):
+                        // NVAPI public clock id 7 (Processor / SM), surfaced by LHM as "GPU Shader".
+                        // NVIDIA exposes no fabric clock at all (only Graphics 0, Memory 4,
+                        // Processor 7, Video 8), so this SM-domain clock is what the CROSSBAR row shows.
+                        crossbarClock = Math.Max(crossbarClock ?? 0, v);
                         break;
                     case SensorType.Fan:
                         fan = Math.Max(fan ?? 0, v);
@@ -282,6 +307,9 @@ public class HardwareMonitor : IDisposable
         snap.GpuHotSpot = hotSpot;
         snap.GpuMemTemp = memTemp;
         snap.GpuVramClock = vramClock;
+        snap.GpuCrossbarClock = crossbarClock;
+        snap.GpuBusLoad = busCount > 0 ? busSum / busCount : null;
+        snap.GpuMemCtrlLoad = memCtrlCount > 0 ? memCtrlSum / memCtrlCount : null;
         snap.VramUsed = vramUsed;
         snap.VramTotal = vramTotal;
     }
