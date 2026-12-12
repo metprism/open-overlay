@@ -26,6 +26,8 @@ public class HardwareMonitor : IDisposable
     private readonly System.Threading.Timer _timer;
     private readonly Microsoft.VisualBasic.Devices.ComputerInfo _info = new();
     private readonly HwiNfoSensorSource _hwinfo = new();
+    /// <summary>NVML reader used for the NVIDIA SM clock (the CROSSBAR CLOCK source).</summary>
+    private readonly NvmlSource _nvml = new();
     private readonly object _lock = new();
     private HardwareSnapshot _snapshot = new();
 
@@ -214,7 +216,7 @@ public class HardwareMonitor : IDisposable
         snap.CpuFabricClock = fabric;
     }
 
-    private static void PollGpu(IHardware gpu, HardwareSnapshot snap)
+    private void PollGpu(IHardware gpu, HardwareSnapshot snap)
     {
         double? load = null, temp = null, fan = null, power = null, vramUsed = null, vramTotal = null;
         double? voltage = null, hotSpot = null, memTemp = null, vramClock = null, crossbarClock = null;
@@ -307,6 +309,12 @@ public class HardwareMonitor : IDisposable
         snap.GpuHotSpot = hotSpot;
         snap.GpuMemTemp = memTemp;
         snap.GpuVramClock = vramClock;
+
+        // NVAPI does not publish the SM/Processor clock on every GeForce (it is absent on Ada),
+        // so fall back to NVML, which reports NVML_CLOCK_SM on the same cards.
+        if (crossbarClock == null && gpu.HardwareType == HardwareType.GpuNvidia)
+            crossbarClock = _nvml.SmClock(snap.GpuName);
+
         snap.GpuCrossbarClock = crossbarClock;
         snap.GpuBusLoad = busCount > 0 ? busSum / busCount : null;
         snap.GpuMemCtrlLoad = memCtrlCount > 0 ? memCtrlSum / memCtrlCount : null;
@@ -326,6 +334,7 @@ public class HardwareMonitor : IDisposable
     {
         _timer.Dispose();
         try { _hwinfo.Dispose(); } catch { }
+        try { _nvml.Dispose(); } catch { }
         try { _computer.Close(); } catch { }
     }
 }
