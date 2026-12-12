@@ -104,18 +104,21 @@ public sealed class HwiNfoSensorSource : IDisposable
     /// <summary>Every GPU-group reading HWiNFO is publishing (type, group, label, value). For diagnostics.</summary>
     public List<GpuReading>? ReadAllGpuReadings() => ReadGpuReadings();
 
+    /// <summary>Every reading in the buffer, including non-GPU groups. For diagnostics only.</summary>
+    public List<GpuReading>? ReadAllReadings() => ReadGpuReadings(gpuOnly: false);
+
     public readonly record struct GpuReading(int Type, string Group, string Label, double Value);
 
     private static bool IsCrossbarLabel(string label) =>
         label.Contains("Crossbar", StringComparison.OrdinalIgnoreCase) ||
-        label.Contains("Crossbar Clock", StringComparison.OrdinalIgnoreCase) ||
+        label.Contains("Xbar", StringComparison.OrdinalIgnoreCase) ||
         label.Contains("Fabric Clock", StringComparison.OrdinalIgnoreCase) ||
         label.Contains("Infinity Fabric", StringComparison.OrdinalIgnoreCase) ||
         label.Contains("Interconnect Clock", StringComparison.OrdinalIgnoreCase) ||
         label.Contains("SoC Clock", StringComparison.OrdinalIgnoreCase) ||
         label.Contains("L2 Clock", StringComparison.OrdinalIgnoreCase);
 
-    private List<GpuReading>? ReadGpuReadings()
+    private List<GpuReading>? ReadGpuReadings(bool gpuOnly = true)
     {
         lock (_gate)
         {
@@ -147,14 +150,16 @@ public sealed class HwiNfoSensorSource : IDisposable
                 long readingEnd = (long)readingOffset + (long)readingCount * (long)readingSize;
                 if (sensorEnd > view.Capacity || readingEnd > view.Capacity) return null;
 
-                // Which sensor slots are GPU groups, by name.
+                // Which sensor slots are GPU groups, by name. HWiNFO names them either as a
+                // role ("GPU #1") or as the board ("NVIDIA GeForce RTX 4080"), and an extra
+                // clock domain can appear under a third-party group name, so match broadly.
                 var gpuSensors = new Dictionary<int, string>();
                 for (int i = 0; i < sensorCount; i++)
                 {
                     long p = (long)sensorOffset + (long)i * (long)sensorSize;
                     string name = FixedString(view, p + SensorNameUser, 128);
                     if (name.Length == 0) name = FixedString(view, p + SensorNameOrig, 128);
-                    if (name.StartsWith("GPU", StringComparison.OrdinalIgnoreCase))
+                    if (!gpuOnly || IsGpuGroup(name))
                         gpuSensors[i] = name;
                 }
                 if (gpuSensors.Count == 0) return null;
@@ -185,6 +190,13 @@ public sealed class HwiNfoSensorSource : IDisposable
             }
         }
     }
+
+    private static bool IsGpuGroup(string name) =>
+        name.StartsWith("GPU", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("GeForce", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("Radeon", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("Graphics", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsHotSpotLabel(string label) =>
         label.Contains("Hot Spot", StringComparison.OrdinalIgnoreCase) ||

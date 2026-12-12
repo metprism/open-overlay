@@ -49,18 +49,33 @@ for (int i = 0; i < sc; i++)
 
 string[] types = { "NONE", "TEMP", "VOLT", "FAN", "CURRENT", "POWER", "CLOCK", "USAGE", "OTHER" };
 int shown = 0;
+int clockShown = 0;
 for (int i = 0; i < rc; i++)
 {
     long p = (long)ro + (long)i * rs;
     int idx = (int)view.ReadUInt32(p + 4);
     names.TryGetValue(idx, out var sensorName);
     sensorName ??= "?";
-    if (!sensorName.StartsWith("GPU", StringComparison.OrdinalIgnoreCase)) continue;
     uint t = view.ReadUInt32(p);
     string label = Str(p + 0x8C, 128); if (label.Length == 0) label = Str(p + 0x0C, 128);
     string unit = Str(p + 0x10C, 16);
     double val = view.ReadDouble(p + 0x11C);
-    Console.WriteLine($"  [{(t < types.Length ? types[t] : t)}] {sensorName} :: {label} = {val} {unit}");
+
+    // Print every GPU-group reading, plus every CLOCK reading from any group, so an
+    // interconnect/"crossbar"/xbar clock cannot hide under a group name we didn't expect.
+    bool gpuGroup = sensorName.StartsWith("GPU", StringComparison.OrdinalIgnoreCase)
+        || sensorName.Contains("GeForce", StringComparison.OrdinalIgnoreCase)
+        || sensorName.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase)
+        || sensorName.Contains("Radeon", StringComparison.OrdinalIgnoreCase);
+    bool isClock = t == 6;
+    if (!gpuGroup && !isClock) continue;
+
+    string flag = (label.Contains("Crossbar", StringComparison.OrdinalIgnoreCase)
+        || label.Contains("Xbar", StringComparison.OrdinalIgnoreCase)
+        || label.Contains("Fabric", StringComparison.OrdinalIgnoreCase)
+        || label.Contains("Interconnect", StringComparison.OrdinalIgnoreCase)) ? "   <== CROSSBAR-LIKE" : "";
+    Console.WriteLine($"  [{(t < types.Length ? types[t] : t)}] {sensorName} :: {label} = {val} {unit}{flag}");
     shown++;
+    if (isClock) clockShown++;
 }
-Console.WriteLine(shown == 0 ? "No GPU readings found." : $"{shown} GPU readings.");
+Console.WriteLine($"{shown} readings shown ({clockShown} CLOCK-type). " + (shown == 0 ? "Nothing published." : ""));
