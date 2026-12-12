@@ -55,6 +55,9 @@ public sealed class HwiNfoSensorSource : IDisposable
     private readonly object _gate = new();
     private MemoryMappedFile? _map;
 
+    private DateTime _lastStartAttempt = DateTime.MinValue;
+    private const int StartCooldownSeconds = 120;
+
     /// <summary>True when HWiNFO is currently publishing usable data.</summary>
     public bool IsAvailable
     {
@@ -151,6 +154,39 @@ public sealed class HwiNfoSensorSource : IDisposable
             best = Math.Max(best ?? 0, r.Value);
         }
         return best;
+    }
+
+    /// <summary>
+    /// HWiNFO is the only source that names the GPU crossbar clock, so when it is installed but
+    /// not publishing (it was closed, or its free-build shared-memory support timed out) start it
+    /// in sensors-only mode. Returns true when data is already live. It never relaunches a running
+    /// HWiNFO that has shared memory switched off — that would be a loop — and it waits out a
+    /// cooldown between attempts so a failing install is not hammered every poll.
+    /// </summary>
+    public bool EnsurePublishing()
+    {
+        lock (_gate)
+        {
+            _map ??= OpenMap();
+            if (_map != null) return true;
+        }
+
+        string exe = InstalledExecutable()!;
+        if (System.Diagnostics.Process.GetProcessesByName("HWiNFO64").Length > 0) return false;
+
+        if ((DateTime.UtcNow - _lastStartAttempt).TotalSeconds < StartCooldownSeconds) return false;
+        _lastStartAttempt = DateTime.UtcNow;
+
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "-s")
+            {
+                WorkingDirectory = Path.GetDirectoryName(exe) ?? "",
+                UseShellExecute = true
+            });
+        }
+        catch { return false; }
+        return false;
     }
 
     /// <summary>Every GPU-group reading HWiNFO is publishing (type, group, label, value). For diagnostics.</summary>

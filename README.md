@@ -63,8 +63,11 @@ dotnet publish StrataHud -c Release -r win-x64 --self-contained false
   NVIDIA removed Blackwell junction temperature from public NVAPI, so on RTX 50-series cards the
   HWiNFO path is the one that reports it.
 - **GPU crossbar clock** — HWiNFO's `GPU Crossbar Clock` reading (its own clock domain, not the SM
-  / shader clock; e.g. 2625 MHz alongside a 3015 MHz GPU clock on an RTX 4080). NVAPI and NVML have
-  no crossbar domain, so the NVML SM clock is used only when HWiNFO is not publishing.
+  / shader clock; e.g. 2670 MHz alongside a 3045 MHz GPU clock on an RTX 4080). NVAPI and NVML have
+  no crossbar domain, so the SM clock is only a fallback when HWiNFO cannot be reached. Because this
+  row is really a HWiNFO reading, the overlay starts your installed HWiNFO64 in sensors-only mode
+  when it is closed or its shared-memory support has timed out; the row stays on the SM fallback if
+  HWiNFO is not installed, or if **HOT SPOT SOURCE** is set to Built-in only.
 
 ## Frame rate limit and unlock (NVIDIA)
 

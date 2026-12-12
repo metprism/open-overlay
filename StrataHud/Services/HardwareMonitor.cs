@@ -345,6 +345,14 @@ public class HardwareMonitor : IDisposable
         {
             double? fromHwinfo = null;
             try { fromHwinfo = _hwinfo.ReadGpuCrossbarClock(); } catch { }
+
+            // CROSSBAR CLOCK is a HWiNFO reading. When HWiNFO is installed but not publishing
+            // (closed, or its shared memory expired) start it instead of quietly showing the SM
+            // clock as a crossbar. HotSpotSource=BuiltIn is the existing "never touch HWiNFO" switch.
+            if (fromHwinfo == null &&
+                !HotSpotMode.Equals("BuiltIn", StringComparison.OrdinalIgnoreCase))
+                _hwinfo.EnsurePublishing();
+
             if (fromHwinfo is { } hx && hx > 0) crossbarClock = hx;
             else crossbarClock ??= _nvml.SmClock(snap.GpuName);
         }
