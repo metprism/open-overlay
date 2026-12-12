@@ -508,12 +508,21 @@ public class PresentMonService : IDisposable
         // --track_frame_type adds the FrameType column (Application vs driver/SDK generated), which
         // is what the frame-generation rows read. Older PresentMon builds reject it; Start() retries
         // without it in that case.
-        var args = "--output_stdout --no_console_stats --stop_existing_session";
+        //
+        // --session_name keeps our ETW trace session separate. PresentMon's default session is named
+        // "PresentMon", and a session left behind by a killed capture (or another tool) makes a new
+        // default-named capture stop it and then emit nothing at all — the HUD shows no FPS. Our own
+        // name means only our own previous session is ever in the way, which --stop_existing_session
+        // clears on restart.
+        var args = "--output_stdout --no_console_stats --stop_existing_session --session_name " + SessionName;
         if (trackFrameTypes) args += " --track_frame_type";
         if (!string.IsNullOrWhiteSpace(processFilter))
             args += $" --process_name \"{processFilter.Trim()}\"";
         return args;
     }
+
+    /// <summary>Our ETW trace session name, distinct from PresentMon's default "PresentMon".</summary>
+    public const string SessionName = "OpenOverlay";
 
     private void OnOutput(object sender, DataReceivedEventArgs e)
     {
@@ -538,6 +547,11 @@ public class PresentMonService : IDisposable
         List<string> batch;
         lock (_lock)
         {
+            // PresentMon can start fine and then stay silent when its ETW session is blocked by a
+            // leftover trace session. Say so instead of reporting a capture that shows no numbers.
+            if (_running && _framesSeen == 0 && !_headerParsed && Environment.TickCount64 - _startedAt > 8000)
+                Status = "PresentMon is running but has not sent any frames — another trace session may be blocking it (stop the other capture, or restart this overlay)";
+
             if (_pendingLines.Count == 0) return;
             batch = _pendingLines.ToList();
             _pendingLines.Clear();

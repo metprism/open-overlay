@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- References the built overlay assembly so this probe runs against the same code the HUD uses,
+       without rebuilding it while OpenOverlay.exe holds a lock on its own output. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <AssemblyName>PmLiveCheck</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="OpenOverlay">
+      <HintPath>..\..\StrataHud\bin\Release\net9.0-windows\OpenOverlay.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+</Project>
