@@ -29,16 +29,23 @@ public class PresentMonService : IDisposable
         }
     }
 
-    /// <summary>Aggregated frame stats for the tracked process, newest window only.</summary>
+    /// <summary>Aggregated frame stats for the tracked process, newest window only.
+    /// FPS / 1% LOW / FRAME TIME describe the frames the GAME rendered (before frame generation);
+    /// FRAME GEN FPS / FRAME GEN LATENCY describe what actually ends up on screen.</summary>
     public sealed class FrameStats
     {
+        /// <summary>Rate of game-rendered frames. With frame generation on this is the rate
+        /// BEFORE it multiplies them; without it, it is simply the frame rate.</summary>
         public double? Fps;
         public double? Low1;
         public double? FrameTimeMs;
         /// <summary>Median input→display latency (falls back to present→display). Null when no frame had one.</summary>
         public double? LatencyMs;
-        /// <summary>Rate of driver/SDK-generated frames (DLSS/FSR frame generation), null when frame types are unavailable.</summary>
+        /// <summary>Rate of everything presented, i.e. the frame rate the display actually shows
+        /// after frame generation. Null (shown as NA) until generated frames are detected.</summary>
         public double? FrameGenFps;
+        /// <summary>Total system latency while frame generation is running (same measurement as
+        /// LatencyMs). Null (NA) when frame generation is off.</summary>
         public double? FrameGenLatencyMs;
         /// <summary>True while PresentMon is delivering frames, so the HUD can tell "no data yet" from "not measured".</summary>
         public bool HasFrameData;
@@ -137,38 +144,89 @@ public class PresentMonService : IDisposable
             TargetApp = target.Name;
             var frames = target.Frames;
 
-            double sum = 0;
             int generated = 0;
+            double outputSum = 0;
             foreach (var f in frames)
             {
-                sum += f.Ms;
+                outputSum += f.Ms;
                 if (f.Generated) generated++;
             }
-            var avg = sum / frames.Count;
 
-            var sorted = new double[frames.Count];
-            for (int i = 0; i < frames.Count; i++) sorted[i] = frames[i].Ms;
-            Array.Sort(sorted);
-            var p99 = sorted[(int)Math.Floor(sorted.Length * 0.99)];
-            if (p99 <= 0) p99 = sorted[^1];
+            // Everything presented (rendered + generated) is what the display actually shows.
+            var outputAvg = outputSum / frames.Count;
+            var outputSorted = Sorted(frames, f => f.Ms);
 
-            var fps = 1000.0 / avg;
+            // The game's own frames. MsBetweenPresents is the gap to the PREVIOUS present, which
+            // with frame generation is usually a generated frame, so the rate the game rendered at
+            // has to be rebuilt by summing the presents between two game frames.
+            var rendered = RenderedIntervals(frames);
+            List<double> source = rendered.Count >= 2 ? rendered : outputSorted;
+            double avg = Average(source);
+            double fps = 1000.0 / avg;
+
+            var sortedSource = new List<double>(source);
+            sortedSource.Sort();
+
             stats.Fps = fps;
-            stats.Low1 = p99 > 0 ? 1000.0 / p99 : null;
+            stats.Low1 = Percentile(sortedSource, 0.99) is { } p99 && p99 > 0 ? 1000.0 / p99 : null;
             stats.FrameTimeMs = avg;
 
             stats.LatencyMs = MedianLatency(frames, generatedOnly: false);
 
             if (_frameTypeColumn >= 0 && generated > 0)
             {
-                // Generated frames are part of the same present stream, so their rate is the
-                // share of presents they account for.
-                stats.FrameGenFps = fps * generated / frames.Count;
-                stats.FrameGenLatencyMs = MedianLatency(frames, generatedOnly: true);
+                // Frame generation is running: report the frame rate it puts on screen and the
+                // total system latency of that output (the same input→display measurement the
+                // LATENCY row uses — a generated frame is not a separate, shorter pipeline).
+                stats.FrameGenFps = 1000.0 / outputAvg;
+                stats.FrameGenLatencyMs = stats.LatencyMs;
             }
 
             return stats;
         }
+    }
+
+    /// <summary>Elapsed time between two game-rendered frames, rebuilt from the present intervals
+    /// in between them. Empty when no frame type information is available.</summary>
+    private static List<double> RenderedIntervals(List<Frame> frames)
+    {
+        var list = new List<double>(frames.Count);
+        double elapsed = 0;
+        bool havePrevious = false;
+        foreach (var f in frames)
+        {
+            double ms = double.IsFinite(f.Ms) && f.Ms > 0 ? f.Ms : 0;
+            elapsed += ms;
+            if (f.Generated) continue;
+            if (havePrevious && elapsed > 0) list.Add(elapsed);
+            elapsed = 0;
+            havePrevious = true;
+        }
+        return list;
+    }
+
+    private static List<double> Sorted(List<Frame> frames, Func<Frame, double> selector)
+    {
+        var vals = new List<double>(frames.Count);
+        foreach (var f in frames)
+        {
+            double v = selector(f);
+            if (double.IsFinite(v) && v > 0) vals.Add(v);
+        }
+        vals.Sort();
+        return vals;
+    }
+
+    private static double Average(List<double> vals) =>
+        vals.Count == 0 ? 0 : vals.Average();
+
+    /// <summary>The frame-time value that N% of frames are faster than (the 1% low's slowest tail).</summary>
+    private static double? Percentile(List<double> sorted, double fraction)
+    {
+        if (sorted.Count == 0) return null;
+        int idx = (int)Math.Floor(sorted.Count * fraction);
+        if (idx >= sorted.Count) idx = sorted.Count - 1;
+        return sorted[idx];
     }
 
     /// <summary>Median latency (ms) over the frames that have one; null if none do. Median rather than
@@ -200,7 +258,8 @@ public class PresentMonService : IDisposable
             : "no latency columns in this PresentMon output";
     }
 
-    /// <summary>Recent frametimes (ms, oldest first) of the current target process, for graphing.</summary>
+    /// <summary>Recent game-rendered frametimes (ms, oldest first) of the current target process,
+    /// for graphing — the same frames the FPS / FRAME TIME rows describe.</summary>
     public double[] GetFrameTimes(int maxCount)
     {
         lock (_lock)
@@ -208,9 +267,13 @@ public class PresentMonService : IDisposable
             var target = SelectTarget();
             if (target == null || target.Frames.Count < 2) return Array.Empty<double>();
             var frames = target.Frames;
-            int start = Math.Max(0, frames.Count - Math.Max(2, maxCount));
-            var arr = new double[frames.Count - start];
-            for (int i = start; i < frames.Count; i++) arr[i - start] = frames[i].Ms;
+
+            var rendered = RenderedIntervals(frames);
+            List<double> series = rendered.Count >= 2 ? rendered : frames.Select(f => f.Ms).ToList();
+
+            int start = Math.Max(0, series.Count - Math.Max(2, maxCount));
+            var arr = new double[series.Count - start];
+            for (int i = start; i < series.Count; i++) arr[i - start] = series[i];
             return arr;
         }
     }
