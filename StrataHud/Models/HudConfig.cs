@@ -100,10 +100,15 @@ public class HudConfig
         new() { Id = "fps",             Label = "FPS",        Enabled = true },
         new() { Id = "fps_low",         Label = "1% LOW",     Enabled = true },
         new() { Id = "frametime",       Label = "FRAME TIME", Enabled = true },
+        // PresentMon latency + frame-generation split (DLSS/FSR), kept with the FPS group.
+        new() { Id = "latency",         Label = "LATENCY",    Enabled = true },
+        new() { Id = "fg_fps",          Label = "FRAME GEN FPS", Enabled = true },
+        new() { Id = "fg_latency",      Label = "FRAME GEN LATENCY", Enabled = true },
     };
 
-    /// <summary>True for the PresentMon-driven rows (FPS, 1% low, frametime).</summary>
-    public static bool IsFpsGroup(string id) => id is "fps" or "fps_low" or "frametime";
+    /// <summary>True for the PresentMon-driven rows (FPS, 1% low, frametime, latency, frame gen).</summary>
+    public static bool IsFpsGroup(string id) =>
+        id is "fps" or "fps_low" or "frametime" or "latency" or "fg_fps" or "fg_latency";
 
     public MetricEntry? Metric(string id) => Metrics.FirstOrDefault(m => m.Id == id);
 }

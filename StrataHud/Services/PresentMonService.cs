@@ -13,10 +13,45 @@ namespace StrataHud.Services;
 /// </summary>
 public class PresentMonService : IDisposable
 {
+    /// <summary>One presented frame: its interval, its latency (NaN when PresentMon had none)
+    /// and whether the driver/SDK generated it rather than the game rendering it.</summary>
+    public readonly struct Frame
+    {
+        public readonly double Ms;
+        public readonly double LatencyMs;
+        public readonly bool Generated;
+
+        public Frame(double ms, double latencyMs, bool generated)
+        {
+            Ms = ms;
+            LatencyMs = latencyMs;
+            Generated = generated;
+        }
+    }
+
+    /// <summary>Aggregated frame stats for the tracked process, newest window only.</summary>
+    public sealed class FrameStats
+    {
+        public double? Fps;
+        public double? Low1;
+        public double? FrameTimeMs;
+        /// <summary>Median input→display latency (falls back to present→display). Null when no frame had one.</summary>
+        public double? LatencyMs;
+        /// <summary>Rate of driver/SDK-generated frames (DLSS/FSR frame generation), null when frame types are unavailable.</summary>
+        public double? FrameGenFps;
+        public double? FrameGenLatencyMs;
+        /// <summary>True while PresentMon is delivering frames, so the HUD can tell "no data yet" from "not measured".</summary>
+        public bool HasFrameData;
+        /// <summary>Which PresentMon column the latency numbers came from, for diagnostics.</summary>
+        public string LatencySource = "";
+        /// <summary>Frame type labels seen (e.g. "Application", "Synthetic") — empty when the game reports none.</summary>
+        public string FrameTypes = "";
+    }
+
     private sealed class ProcFrames
     {
         public string Name = "";
-        public readonly List<double> Times = new(); // ms, newest last
+        public readonly List<Frame> Frames = new(); // newest last
         public long LastSeen = Environment.TickCount64;
     }
 
@@ -57,9 +92,9 @@ public class PresentMonService : IDisposable
         {
             lock (_lock)
             {
-                var top = _procs.OrderByDescending(kv => kv.Value.Times.Count).Take(6)
-                    .Select(kv => $"{kv.Value.Name}(pid {kv.Key}): {kv.Value.Times.Count} samples, {(Environment.TickCount64 - kv.Value.LastSeen)}ms ago");
-                return $"running={_running} frames={_framesSeen} procs={_procs.Count} header={_headerParsed} ftCol={_frametimeColumn} appCol={_appColumn} pidCol={_pidColumn} queued={_pendingLines.Count} dropped={_droppedLines} err={_pendingErr ?? ""}\n" +
+                var top = _procs.OrderByDescending(kv => kv.Value.Frames.Count).Take(6)
+                    .Select(kv => $"{kv.Value.Name}(pid {kv.Key}): {kv.Value.Frames.Count} samples, {(Environment.TickCount64 - kv.Value.LastSeen)}ms ago");
+                return $"running={_running} frames={_framesSeen} procs={_procs.Count} header={_headerParsed} ftCol={_frametimeColumn} appCol={_appColumn} pidCol={_pidColumn} latCols=[{string.Join(",", _inputLatencyColumns)}|{string.Join(",", _presentLatencyColumns)}] ({LatencySourceLabel()}) frameTypeCol={_frameTypeColumn} types=[{string.Join(",", _frameTypes)}] queued={_pendingLines.Count} dropped={_droppedLines} err={_pendingErr ?? ""}\n" +
                        $"first='{Truncate(_firstRaw ?? "(none)")}'\n" +
                        string.Join("\n", top);
             }
@@ -80,35 +115,89 @@ public class PresentMonService : IDisposable
     }
 
     /// <summary>
-    /// Average FPS over the trailing window for the tracked process, 1% low, average frametime.
+    /// Average FPS over the trailing window for the tracked process, 1% low, average frametime,
+    /// display latency, and the frame-generation split (DLSS/FSR generated frames vs rendered ones).
     /// Target selection: the configured process filter if set, else the foreground window's process,
     /// else the most actively presenting process. Nulls when no data.
     /// </summary>
-    public (double? Fps, double? Low1, double? FrameTimeMs) GetStats()
+    public FrameStats GetStats()
     {
         lock (_lock)
         {
+            var stats = new FrameStats { LatencySource = LatencySourceLabel(), FrameTypes = FrameTypeLabels() };
             var target = SelectTarget();
-            if (target == null || target.Times.Count < 2)
+            if (target == null) return stats;
+            stats.HasFrameData = target.Frames.Count >= 2;
+            if (target.Frames.Count < 2)
             {
                 TargetApp = "";
-                return (null, null, null);
+                return stats;
             }
 
             TargetApp = target.Name;
-            var times = target.Times;
+            var frames = target.Frames;
 
             double sum = 0;
-            foreach (var ft in times) sum += ft;
-            var avg = sum / times.Count;
+            int generated = 0;
+            foreach (var f in frames)
+            {
+                sum += f.Ms;
+                if (f.Generated) generated++;
+            }
+            var avg = sum / frames.Count;
 
-            var sorted = times.ToArray();
+            var sorted = new double[frames.Count];
+            for (int i = 0; i < frames.Count; i++) sorted[i] = frames[i].Ms;
             Array.Sort(sorted);
             var p99 = sorted[(int)Math.Floor(sorted.Length * 0.99)];
             if (p99 <= 0) p99 = sorted[^1];
 
-            return (1000.0 / avg, p99 > 0 ? 1000.0 / p99 : null, avg);
+            var fps = 1000.0 / avg;
+            stats.Fps = fps;
+            stats.Low1 = p99 > 0 ? 1000.0 / p99 : null;
+            stats.FrameTimeMs = avg;
+
+            stats.LatencyMs = MedianLatency(frames, generatedOnly: false);
+
+            if (_frameTypeColumn >= 0 && generated > 0)
+            {
+                // Generated frames are part of the same present stream, so their rate is the
+                // share of presents they account for.
+                stats.FrameGenFps = fps * generated / frames.Count;
+                stats.FrameGenLatencyMs = MedianLatency(frames, generatedOnly: true);
+            }
+
+            return stats;
         }
+    }
+
+    /// <summary>Median latency (ms) over the frames that have one; null if none do. Median rather than
+    /// mean because a single dropped or uncaptured frame skews a 250-sample window badly.</summary>
+    private static double? MedianLatency(List<Frame> frames, bool generatedOnly)
+    {
+        var vals = new List<double>(frames.Count);
+        foreach (var f in frames)
+            if (!double.IsNaN(f.LatencyMs) && (!generatedOnly || f.Generated)) vals.Add(f.LatencyMs);
+        if (vals.Count == 0) return null;
+        vals.Sort();
+        return vals[vals.Count / 2];
+    }
+
+    /// <summary>Frame type labels seen across the capture, e.g. "Application+Synthetic".</summary>
+    private string FrameTypeLabels() =>
+        _frameTypes.Count == 0 ? "" : string.Join("+", _frameTypes.OrderBy(x => x));
+
+    /// <summary>Which latency source actually produced the numbers (input→display preferred,
+    /// present→display as the fallback), for the Settings diagnostics line.</summary>
+    private string LatencySourceLabel()
+    {
+        var parts = new List<string>();
+        if (_latencySamples > 0) parts.Add($"input x{_latencySamples}");
+        if (_latencyFallbackSamples > 0) parts.Add($"present x{_latencyFallbackSamples}");
+        if (parts.Count > 0) return string.Join(", ", parts);
+        return _inputLatencyColumns.Count > 0 || _presentLatencyColumns.Count > 0
+            ? "no latency samples yet"
+            : "no latency columns in this PresentMon output";
     }
 
     /// <summary>Recent frametimes (ms, oldest first) of the current target process, for graphing.</summary>
@@ -117,11 +206,11 @@ public class PresentMonService : IDisposable
         lock (_lock)
         {
             var target = SelectTarget();
-            if (target == null || target.Times.Count < 2) return Array.Empty<double>();
-            var times = target.Times;
-            int start = Math.Max(0, times.Count - Math.Max(2, maxCount));
-            var arr = new double[times.Count - start];
-            for (int i = start; i < times.Count; i++) arr[i - start] = times[i];
+            if (target == null || target.Frames.Count < 2) return Array.Empty<double>();
+            var frames = target.Frames;
+            int start = Math.Max(0, frames.Count - Math.Max(2, maxCount));
+            var arr = new double[frames.Count - start];
+            for (int i = start; i < frames.Count; i++) arr[i - start] = frames[i].Ms;
             return arr;
         }
     }
@@ -139,7 +228,7 @@ public class PresentMonService : IDisposable
                 if (p.Name.Equals(f, StringComparison.OrdinalIgnoreCase) ||
                     p.Name.EndsWith(f, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (best == null || p.Times.Count > best.Times.Count) best = p;
+                    if (best == null || p.Frames.Count > best.Frames.Count) best = p;
                 }
             if (best != null) return best;
             // Filtered process not seen yet — fall through to busiest so the HUD isn't blank.
@@ -147,14 +236,14 @@ public class PresentMonService : IDisposable
 
         // Prefer the foreground window's process (what the user is looking at / gaming in).
         var fgPid = GetForegroundPid();
-        if (fgPid > 0 && _procs.TryGetValue(fgPid, out var fg) && fg.Times.Count >= 2)
+        if (fgPid > 0 && _procs.TryGetValue(fgPid, out var fg) && fg.Frames.Count >= 2)
             return fg;
 
         // Otherwise the most recently active process with enough samples.
         long now = Environment.TickCount64;
         foreach (var p in _procs.Values)
         {
-            if (p.Times.Count < 2 || now - p.LastSeen > 5000) continue;
+            if (p.Frames.Count < 2 || now - p.LastSeen > 5000) continue;
             if (best == null || p.LastSeen > best.LastSeen) best = p;
         }
         return best;
@@ -184,8 +273,8 @@ public class PresentMonService : IDisposable
         {
             _window = Math.Max(10, frames);
             foreach (var p in _procs.Values)
-                if (p.Times.Count > _window)
-                    p.Times.RemoveRange(0, p.Times.Count - _window);
+                if (p.Frames.Count > _window)
+                    p.Frames.RemoveRange(0, p.Frames.Count - _window);
         }
     }
 
@@ -316,7 +405,7 @@ public class PresentMonService : IDisposable
             var psi = new ProcessStartInfo
             {
                 FileName = exe,
-                Arguments = BuildArguments(processFilter),
+                Arguments = BuildArguments(processFilter, _trackFrameTypes),
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -331,11 +420,15 @@ public class PresentMonService : IDisposable
             var filter = processFilter ?? "";
             _filter = filter;
             CurrentSource = exe + "|" + filter.Trim();
+            _lastExe = exe;
+            _lastFilter = filter;
+            _startedAt = Environment.TickCount64;
             _process.OutputDataReceived += OnOutput;
             _process.ErrorDataReceived += OnError;
             _process.Exited += (_, _) =>
             {
                 _running = false;
+                if (RetryWithoutFrameTypeTracking()) return;
                 Status = DescribeExit();
             };
             _process.BeginOutputReadLine();
@@ -382,12 +475,41 @@ public class PresentMonService : IDisposable
         return msg;
     }
 
+    /// <summary>
+    /// A PresentMon build older than 2.x rejects --track_frame_type and exits immediately. Fall back
+    /// to the flags that work there (FPS/frametime stay available; the frame-gen rows stay NA).
+    /// Returns true when the retry was started.
+    /// </summary>
+    private bool RetryWithoutFrameTypeTracking()
+    {
+        if (!_trackFrameTypes || _headerParsed || _lastExe == null) return false;
+        if (Environment.TickCount64 - _startedAt > 8000) return false;
+
+        string err;
+        lock (_lock) err = _pendingErr ?? "";
+        if (!err.Contains("track_frame_type", StringComparison.OrdinalIgnoreCase) &&
+            !err.Contains("unrecognized", StringComparison.OrdinalIgnoreCase)) return false;
+
+        _trackFrameTypes = false;
+        Start(_lastExe, _lastFilter);
+        return true;
+    }
+
+    private string? _lastExe;
+    private string _lastFilter = "";
+    private long _startedAt;
+    private bool _trackFrameTypes = true;
+
     /// <summary>Flags per PresentMon console README: CSV to stdout (no file), no console stats,
     /// and take over any existing "PresentMon" session instead of failing. NB: --no_csv must NOT be
     /// combined with --output_stdout (PresentMon warns and ignores one).</summary>
-    private static string BuildArguments(string processFilter)
+    private static string BuildArguments(string processFilter, bool trackFrameTypes)
     {
+        // --track_frame_type adds the FrameType column (Application vs driver/SDK generated), which
+        // is what the frame-generation rows read. Older PresentMon builds reject it; Start() retries
+        // without it in that case.
         var args = "--output_stdout --no_console_stats --stop_existing_session";
+        if (trackFrameTypes) args += " --track_frame_type";
         if (!string.IsNullOrWhiteSpace(processFilter))
             args += $" --process_name \"{processFilter.Trim()}\"";
         return args;
@@ -446,6 +568,22 @@ public class PresentMonService : IDisposable
                     }
                     if (_frametimeColumn >= 0) break;
                 }
+                // Latency columns: input→display first, present→display as the fallback.
+                _inputLatencyColumns.Clear();
+                _presentLatencyColumns.Clear();
+                foreach (var name in new[] { "MsClickToPhotonLatency", "MsAllInputToPhotonLatency" })
+                {
+                    int col = IndexOfCol(cols, name);
+                    if (col >= 0) _inputLatencyColumns.Add(col);
+                }
+                foreach (var name in new[] { "MsUntilDisplayed", "DisplayLatency" })
+                {
+                    int col = IndexOfCol(cols, name);
+                    if (col >= 0) _presentLatencyColumns.Add(col);
+                }
+                _latencyColumn = _inputLatencyColumns.Count > 0 ? _inputLatencyColumns[0]
+                    : (_presentLatencyColumns.Count > 0 ? _presentLatencyColumns[0] : -1);
+                _frameTypeColumn = IndexOfCol(cols, "FrameType");
                 _appColumn = IndexOfCol(cols, "Application");
                 _pidColumn = IndexOfCol(cols, "ProcessID");
                 _headerParsed = true;
@@ -473,10 +611,15 @@ public class PresentMonService : IDisposable
                     entry = new ProcFrames { Name = app };
                     _procs[pid] = entry;
                 }
-                entry.Times.Add(ft);
+                entry.Frames.Add(new Frame(ft, ParseLatency(fields), IsGeneratedFrame(fields)));
+                if (_frameTypeColumn >= 0 && _frameTypeColumn < fields.Length)
+                {
+                    var label = fields[_frameTypeColumn].Trim();
+                    if (label.Length > 0 && label != "NA") _frameTypes.Add(label);
+                }
                 entry.LastSeen = Environment.TickCount64;
-                if (entry.Times.Count > _window)
-                    entry.Times.RemoveRange(0, entry.Times.Count - _window);
+                if (entry.Frames.Count > _window)
+                    entry.Frames.RemoveRange(0, entry.Frames.Count - _window);
 
                 // Keep the dictionary small: drop processes idle for over a minute.
                 if (_procs.Count > 32)
@@ -493,6 +636,41 @@ public class PresentMonService : IDisposable
         }
     }
 
+    /// <summary>Latency for this frame: the earliest input→display sample PresentMon recorded
+    /// (click-to-photon, then all-input-to-photon), falling back to present→display when the game
+    /// gave no input sample for that frame. NaN when PresentMon wrote NA everywhere.</summary>
+    private double ParseLatency(string[] fields)
+    {
+        foreach (var col in _inputLatencyColumns)
+            if (TryNumber(fields, col, out var v)) { _latencySamples++; return v; }
+        foreach (var col in _presentLatencyColumns)
+            if (TryNumber(fields, col, out var v)) { _latencyFallbackSamples++; return v; }
+        return double.NaN;
+    }
+
+    private static bool TryNumber(string[] fields, int col, out double value)
+    {
+        value = 0;
+        if (col < 0 || col >= fields.Length) return false;
+        return double.TryParse(fields[col].Trim(),
+                System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var v) && v > 0 && v < 1000
+            && (value = v) >= 0;
+    }
+
+    /// <summary>FrameType says whether the game rendered the frame or the driver/SDK generated it
+    /// (DLSS/FSR frame generation). Anything that is not the game's own frame counts as generated;
+    /// PresentMon reports "NotSet" until a frame type event arrives, which is not a generated frame.</summary>
+    private bool IsGeneratedFrame(string[] fields)
+    {
+        if (_frameTypeColumn < 0 || _frameTypeColumn >= fields.Length) return false;
+        var label = fields[_frameTypeColumn].Trim();
+        return label.Length > 0 &&
+               !label.Equals("Application", StringComparison.OrdinalIgnoreCase) &&
+               !label.Equals("NotSet", StringComparison.OrdinalIgnoreCase) &&
+               label != "NA";
+    }
+
     private static int IndexOfCol(string[] cols, string name)
     {
         for (int i = 0; i < cols.Length; i++)
@@ -504,6 +682,13 @@ public class PresentMonService : IDisposable
 
     private bool _headerParsed;
     private int _frametimeColumn = -1;
+    private int _latencyColumn = -1;
+    private readonly List<int> _inputLatencyColumns = new();
+    private readonly List<int> _presentLatencyColumns = new();
+    private int _latencySamples;
+    private int _latencyFallbackSamples;
+    private int _frameTypeColumn = -1;
+    private readonly HashSet<string> _frameTypes = new(StringComparer.OrdinalIgnoreCase);
     private int _appColumn = -1;
     private int _pidColumn = -1;
     private string? _firstRaw;
@@ -549,6 +734,13 @@ public class PresentMonService : IDisposable
             _filter = "";
             _headerParsed = false;
             _frametimeColumn = -1;
+            _latencyColumn = -1;
+            _inputLatencyColumns.Clear();
+            _presentLatencyColumns.Clear();
+            _latencySamples = 0;
+            _latencyFallbackSamples = 0;
+            _frameTypeColumn = -1;
+            _frameTypes.Clear();
             _appColumn = -1;
             _pidColumn = -1;
             _firstRaw = null;

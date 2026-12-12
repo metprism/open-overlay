@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- References the already-built overlay assembly instead of the project, so this probe can run
+       while OpenOverlay.exe is live and holding a lock on its own output file. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <AssemblyName>PmLatencyCheck</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="OpenOverlay">
+      <HintPath>$(LocalAppData)\Temp\strata_build\OpenOverlay.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+</Project>

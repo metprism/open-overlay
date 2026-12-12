@@ -124,24 +124,29 @@ public partial class OverlayWindow : Window
         EnsureTopmost();
 
         var snap = _hw.Snapshot;
-        var (fps, low, ft) = _fps.GetStats();
+        var stats = _fps.GetStats();
 
         if (Graph.Visibility == Visibility.Visible)
             Graph.SetTimes(_fps.GetFrameTimes(Math.Clamp(_config.FpsWindow, 30, 300)));
 
         foreach (var row in _rows)
         {
-            row.Value.Text = FormatValue(row.Entry.Id, snap, fps, low, ft);
+            row.Value.Text = FormatValue(row.Entry.Id, snap, stats);
             row.Value.Visibility = row.Value.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             row.Label.Visibility = row.Value.Visibility;
         }
     }
 
-    private static string FormatValue(string id, HardwareSnapshot s, double? fps, double? low, double? ft) => id switch
+    private static string FormatValue(string id, HardwareSnapshot s, PresentMonService.FrameStats f) => id switch
     {
-        "fps" => fps is { } f ? f.ToString("F0") : "",
-        "fps_low" => low is { } l ? l.ToString("F0") : "",
-        "frametime" => ft is { } t ? t.ToString("F1") + " ms" : "",
+        "fps" => f.Fps is { } v ? v.ToString("F0") : "",
+        "fps_low" => f.Low1 is { } l ? l.ToString("F0") : "",
+        "frametime" => f.FrameTimeMs is { } t ? t.ToString("F1") + " ms" : "",
+        // Latency and the frame-gen split show NA while capturing (they are measured, just not
+        // available for this game) and stay blank entirely when no capture is running.
+        "latency" => f.LatencyMs is { } lm ? lm.ToString("F1") + " ms" : (f.HasFrameData ? "NA" : ""),
+        "fg_fps" => f.FrameGenFps is { } gf ? gf.ToString("F0") : (f.HasFrameData ? "NA" : ""),
+        "fg_latency" => f.FrameGenLatencyMs is { } gl ? gl.ToString("F1") + " ms" : (f.HasFrameData ? "NA" : ""),
         "cpu_load" => s.CpuLoad is { } c ? c.ToString("F0") + " %" : "",
         "cpu_temp" => s.CpuTemp is { } t2 ? t2.ToString("F0") + " °C" : "",
         "cpu_clock" => s.CpuClock is { } k ? k.ToString("F0") + " MHz" : "",
