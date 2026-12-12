@@ -1,0 +1,28 @@
+# Build output
+bin/
+obj/
+build/
+*.user
+*.suo
+.vs/
+
+# Local NuGet feed rebuilt from third_party/LHM (see tools/build_lhm_feed.ps1).
+# The current feed package is committed so a fresh clone builds without extra steps.
+third_party/local-feed/*.nupkg
+!third_party/local-feed/LibreHardwareMonitorLib.0.9.7-local3.nupkg
+
+# Upstream clone metadata for the vendored LibreHardwareMonitor source
+third_party/.lhm-upstream-git/
+
+# Extracted kernel driver + runtime artifacts
+HAWK.sys
+*.log
+TestResults/
+
+# Installer tooling cache and installers (installers ship as GitHub Release assets)
+.wix/
+*.msi
+*.wixpdb
+
+# Large third-party installer downloads
+tools/*.msi

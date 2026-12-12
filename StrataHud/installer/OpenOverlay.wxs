@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Open Overlay Windows Installer (WiX v7). Build from the Workspace directory:
+     wix build StrataHud\installer\OpenOverlay.wxs -o StrataHud\installer\OpenOverlay-Setup-1.1.0-x64.msi -arch x64 -b StrataHud\bin\Release\net9.0-windows\win-x64\publish
+     The -b bind path supplies OpenOverlay.exe (the single-file publish output). -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Open Overlay"
+           Version="1.1.0.0"
+           Manufacturer="Strata"
+           UpgradeCode="D3B8A1F6-7C2E-4A95-8B61-2F0E9D4C7A58"
+           InstallerVersion="500"
+           Compressed="yes">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Open Overlay is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLDIR" Name="Open Overlay" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppMenuDir" Name="Open Overlay" />
+    </StandardDirectory>
+
+    <ComponentGroup Id="ProductFiles" Directory="INSTALLDIR">
+      <Component Id="MainExecutable" Guid="6A9C1E2F-3B4D-4E5F-8A7B-9C0D1E2F3A4B">
+        <File Id="OpenOverlayExe"
+              Source="OpenOverlay.exe"
+              KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="StartMenuShortcutGroup" Directory="AppMenuDir">
+      <Component Id="StartMenuShortcut" Guid="1F2E3D4C-5B6A-4978-9C0D-E1F2A3B4C5D6">
+        <Shortcut Id="StartMenuShortcutItem"
+                  Name="Open Overlay"
+                  Description="Gaming performance overlay (FPS, frametime, hardware stats)"
+                  Target="[INSTALLDIR]OpenOverlay.exe"
+                  WorkingDirectory="INSTALLDIR" />
+        <RemoveFolder Id="RemoveAppMenuDir" Directory="AppMenuDir" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\Strata\OpenOverlay" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="DesktopShortcutGroup" Directory="DesktopFolder">
+      <Component Id="DesktopShortcut" Guid="7B8C9D0E-1F2A-4B3C-8D5E-6F7A8B9C0D1E">
+        <Shortcut Id="DesktopShortcutItem"
+                  Name="Open Overlay"
+                  Target="[INSTALLDIR]OpenOverlay.exe"
+                  WorkingDirectory="INSTALLDIR" />
+        <RegistryValue Root="HKCU" Key="Software\Strata\OpenOverlay" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="MainFeature" Title="Open Overlay" Level="1">
+      <ComponentGroupRef Id="ProductFiles" />
+      <ComponentGroupRef Id="StartMenuShortcutGroup" />
+      <ComponentGroupRef Id="DesktopShortcutGroup" />
+    </Feature>
+  </Package>
+</Wix>

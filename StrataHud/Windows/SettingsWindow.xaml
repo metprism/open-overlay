@@ -1,0 +1,265 @@
+<Window x:Class="StrataHud.Windows.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Open Overlay — Style Editor"
+        Width="1000" Height="680"
+        WindowStartupLocation="CenterScreen"
+        Background="#FF17181A">
+
+    <Window.Resources>
+        <Style x:Key="SectionHeader" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#FFF0AA28"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Margin" Value="0,16,0,6"/>
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#CCFFFFFF"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,4,8,4"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Margin" Value="0,4"/>
+            <Setter Property="Padding" Value="4,3"/>
+            <Setter Property="Background" Value="#FF23262B"/>
+            <Setter Property="Foreground" Value="#EEEEEEEE"/>
+            <Setter Property="BorderBrush" Value="#FF3A3E45"/>
+            <Setter Property="CaretBrush" Value="#FFFFFFFF"/>
+        </Style>
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#CCFFFFFF"/>
+            <Setter Property="Margin" Value="0,4"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Margin" Value="4"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Background" Value="#FF2A2E34"/>
+            <Setter Property="Foreground" Value="#EEEEEEEE"/>
+            <Setter Property="BorderBrush" Value="#FF3A3E45"/>
+        </Style>
+        <Style x:Key="SwatchButton" TargetType="Button">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="20"/>
+            <Setter Property="Margin" Value="6,4,6,4"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="ToolTip" Value="Click to pick a color"/>
+        </Style>
+        <Style TargetType="Slider">
+            <Setter Property="Margin" Value="0,6"/>
+            <Setter Property="Width" Value="240"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="#FF3A3E45"/>
+            <Setter Property="Foreground" Value="#DDFFFFFF"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="200"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ============ Sidebar ============ -->
+        <Border Background="#FF1E2126" BorderBrush="#FF2C2F35" BorderThickness="0,0,1,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Margin="16,16,16,12">
+                    <TextBlock Text="OPEN OVERLAY" FontSize="20" FontWeight="Bold" Foreground="#FFF0AA28"/>
+                    <TextBlock Text="style editor" FontSize="12" Foreground="#88FFFFFF"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Bottom" Margin="12" Orientation="Horizontal">
+                    <Button x:Name="BtnApply" Content="Apply"/>
+                    <Button x:Name="BtnSave" Content="Save" FontWeight="Bold"/>
+                </StackPanel>
+                <ListBox x:Name="Nav" BorderThickness="0" SelectionChanged="Nav_SelectionChanged">
+                    <ListBoxItem Content="Appearance"/>
+                    <ListBoxItem Content="Metrics"/>
+                    <ListBoxItem Content="FPS"/>
+                    <ListBoxItem Content="Presets"/>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <!-- ============ Content ============ -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="230"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Live preview -->
+            <Border Grid.Row="0" Background="#FF101216" BorderBrush="#FF2C2F35" BorderThickness="0,0,0,1">
+                <Grid>
+                    <TextBlock Text="LIVE PREVIEW" Foreground="#44FFFFFF" FontSize="10"
+                               HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,8,0,0"/>
+                    <Border x:Name="PreviewHud" CornerRadius="6" Padding="8"
+                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel x:Name="PreviewRows"/>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Pages -->
+            <Grid Grid.Row="1">
+                <ScrollViewer x:Name="PageAppearance" VerticalScrollBarVisibility="Auto" Visibility="Visible">
+                    <StackPanel Margin="20,4,20,20">
+                        <TextBlock Text="THEME" Style="{StaticResource SectionHeader}" Margin="0,8,0,6"/>
+                        <WrapPanel x:Name="ThemePanel"/>
+                        <TextBlock Foreground="#66FFFFFF" TextWrapping="Wrap" Margin="0,2,0,0"
+                                   Text="One-click color schemes, MangoHud-style. Clicking a theme applies it to the HUD immediately; press Save to keep it. Individual colors below still override the theme."/>
+
+                        <TextBlock Text="TYPOGRAPHY" Style="{StaticResource SectionHeader}" Margin="0,16,0,6"/>
+                        <WrapPanel>
+                            <TextBlock Text="Font" Style="{StaticResource FieldLabel}" Width="48"/>
+                            <ComboBox x:Name="CmbFont" Width="220" IsEditable="True"/>
+                        </WrapPanel>
+                        <WrapPanel>
+                            <TextBlock Text="Size" Style="{StaticResource FieldLabel}" Width="48"/>
+                            <Slider x:Name="SldFontSize" Minimum="8" Maximum="48" ValueChanged="Sld_ValueChanged"/>
+                            <TextBlock x:Name="LblFontSize" Style="{StaticResource FieldLabel}" Width="36"/>
+                            <TextBlock Text="Scale" Style="{StaticResource FieldLabel}" Margin="24,4,8,4"/>
+                            <Slider x:Name="SldScale" Minimum="0.5" Maximum="3" ValueChanged="Sld_ValueChanged"/>
+                            <TextBlock x:Name="LblScale" Style="{StaticResource FieldLabel}" Width="36"/>
+                        </WrapPanel>
+
+                        <TextBlock Text="POSITION" Style="{StaticResource SectionHeader}"/>
+                        <WrapPanel>
+                            <TextBlock Text="X" Style="{StaticResource FieldLabel}" Width="24"/>
+                            <TextBox x:Name="TxtX" Width="70"/>
+                            <TextBlock Text="Y" Style="{StaticResource FieldLabel}" Width="24" Margin="16,4,8,4"/>
+                            <TextBox x:Name="TxtY" Width="70"/>
+                            <CheckBox x:Name="ChkLockPosition" Margin="24,4,8,4"
+                                      Content="Click-through (unlock here or in config to drag the HUD)"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,4,0,0">
+                            <TextBlock Text="Snap to" Style="{StaticResource FieldLabel}" Width="64"/>
+                            <Button x:Name="BtnCornerTL" Content="Top left"/>
+                            <Button x:Name="BtnCornerTR" Content="Top right"/>
+                            <Button x:Name="BtnCornerBL" Content="Bottom left"/>
+                            <Button x:Name="BtnCornerBR" Content="Bottom right"/>
+                            <TextBlock Text="Jumps the HUD to that corner of the primary screen." Foreground="#55FFFFFF"
+                                       VerticalAlignment="Center" Margin="12,4,0,4"/>
+                        </WrapPanel>
+
+                        <TextBlock Text="COLORS" Style="{StaticResource SectionHeader}"/>
+                        <WrapPanel>
+                            <TextBlock Text="Values" Style="{StaticResource FieldLabel}" Width="70"/>
+                            <Button x:Name="BtnSwText" Style="{StaticResource SwatchButton}" Click="Swatch_Click"/>
+                            <TextBox x:Name="TxtTextColor" Width="110"/>
+                            <TextBlock Text="Labels" Style="{StaticResource FieldLabel}" Width="60" Margin="24,4,8,4"/>
+                            <Button x:Name="BtnSwLabel" Style="{StaticResource SwatchButton}" Click="Swatch_Click"/>
+                            <TextBox x:Name="TxtLabelColor" Width="110"/>
+                        </WrapPanel>
+                        <WrapPanel>
+                            <TextBlock Text="Background" Style="{StaticResource FieldLabel}" Width="70"/>
+                            <Button x:Name="BtnSwBg" Style="{StaticResource SwatchButton}" Click="Swatch_Click"/>
+                            <TextBox x:Name="TxtBgColor" Width="110"/>
+                            <CheckBox x:Name="ChkShowBackground" Margin="24,4,8,4" Content="Show background"/>
+                        </WrapPanel>
+                        <WrapPanel>
+                            <TextBlock Text="Corner" Style="{StaticResource FieldLabel}" Width="70"/>
+                            <TextBox x:Name="TxtCorner" Width="60"/>
+                            <TextBlock Text="Padding" Style="{StaticResource FieldLabel}" Width="70" Margin="24,4,8,4"/>
+                            <TextBox x:Name="TxtPadding" Width="60"/>
+                        </WrapPanel>
+
+                        <TextBlock Text="BEHAVIOR" Style="{StaticResource SectionHeader}"/>
+                        <WrapPanel>
+                            <TextBlock Text="Update ms" Style="{StaticResource FieldLabel}" Width="80"/>
+                            <TextBox x:Name="TxtUpdateMs" Width="70"/>
+                            <TextBlock Text="FPS window (frames)" Style="{StaticResource FieldLabel}" Margin="24,4,8,4"/>
+                            <TextBox x:Name="TxtFpsWindow" Width="70"/>
+                        </WrapPanel>
+                        <WrapPanel>
+                            <CheckBox x:Name="ChkGraph" Content="Frametime graph"/>
+                            <TextBlock Text="Height" Style="{StaticResource FieldLabel}" Margin="24,4,8,4"/>
+                            <TextBox x:Name="TxtGraphHeight" Width="60"/>
+                        </WrapPanel>
+                        <TextBlock Foreground="#66FFFFFF" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   Text="Colors accept #RGB, #AARRGGBB (edit the box for alpha) or named colors. Hotkey: F10 shows/hides the HUD."/>
+                        <Button x:Name="BtnReset" Content="Reset appearance to defaults" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <ScrollViewer x:Name="PageMetrics" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="20,8,20,20">
+                        <TextBlock Foreground="#88FFFFFF" TextWrapping="Wrap" Margin="0,4,0,8"
+                                   Text="Check rows to show them, rename labels, pick a per-row color (right-click a swatch to clear it). Order here is the order on screen."/>
+                        <TextBlock Text="HOT SPOT SOURCE" Style="{StaticResource SectionHeader}"/>
+                        <DockPanel>
+                            <ComboBox x:Name="CmbHotSpotSource" Width="250" DockPanel.Dock="Left"
+                                      ToolTip="RTX 50 (Blackwell) has no public NVAPI junction reading — HWiNFO shared memory is how it gets one."/>
+                            <TextBlock x:Name="TxtHWiNFOStatus" Foreground="#88FFFFFF" VerticalAlignment="Center"
+                                       Margin="12,0,0,0" TextWrapping="Wrap"/>
+                        </DockPanel>
+                        <ItemsControl x:Name="MetricsList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,3">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="170"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox IsChecked="{Binding Enabled}" VerticalAlignment="Center"/>
+                                        <TextBox Grid.Column="1" Margin="10,0"
+                                                 Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}"/>
+                                        <Button Grid.Column="2" Width="34" Height="20" Margin="6,0" Padding="0" Cursor="Hand"
+                                                Background="{Binding RowBrush}" BorderBrush="#FF3A3E45"
+                                                Click="RowSwatch_Click" MouseRightButtonDown="RowSwatch_Clear"
+                                                ToolTip="Left-click: pick color · Right-click: clear (use global color)"/>
+                                        <TextBlock Grid.Column="3" Text="{Binding Id}" Foreground="#55FFFFFF"
+                                                   VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <ScrollViewer x:Name="PageFps" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="20,8,20,20">
+                        <CheckBox x:Name="ChkFpsEnabled" Content="Show FPS / frametime rows (requires PresentMon)"/>
+                        <TextBlock Text="PRESENTMON.EXE PATH" Style="{StaticResource SectionHeader}"/>
+                        <DockPanel>
+                            <Button x:Name="BtnDetect" DockPanel.Dock="Right" Content="Auto-detect" Margin="6,0,0,0"/>
+                            <Button x:Name="BtnBrowse" DockPanel.Dock="Right" Content="Browse…"/>
+                            <TextBox x:Name="TxtPresentMonPath"/>
+                        </DockPanel>
+                        <TextBlock Text="PROCESS FILTER (optional, e.g. game.exe)" Style="{StaticResource SectionHeader}"/>
+                        <TextBox x:Name="TxtProcFilter"/>
+                        <TextBlock Text="STATUS" Style="{StaticResource SectionHeader}"/>
+                        <TextBlock x:Name="TxtFpsStatus" Foreground="#CCFFFFFF" TextWrapping="Wrap"/>
+                        <Button x:Name="BtnRestartFps" Content="Restart capture" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                        <TextBlock Foreground="#66FFFFFF" TextWrapping="Wrap" Margin="0,12,0,0"
+                                   Text="Auto-detect finds the PresentMon console app already installed by Intel PresentMon, CapFrameX, or RTSS. You can also download it from intel.github.io/PresentMon. ETW capture of games needs Open Overlay running as administrator — without it, games may show as &lt;unknown&gt; and the process filter won't match."/>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <Grid x:Name="PagePresets" Visibility="Collapsed" Margin="20,8,20,20">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Foreground="#88FFFFFF" TextWrapping="Wrap" Margin="0,4,0,8"
+                               Text="Presets are named looks (colors, font, rows) you can switch between — like MangoHud configs. Saving writes a .json file you can share."/>
+                    <ListBox Grid.Row="1" x:Name="PresetList"/>
+                    <WrapPanel Grid.Row="2" Margin="0,8,0,0">
+                        <Button x:Name="BtnPresetSave" Content="Save current as preset…"/>
+                        <Button x:Name="BtnPresetApply" Content="Apply preset"/>
+                        <Button x:Name="BtnPresetDelete" Content="Delete"/>
+                        <Button x:Name="BtnPresetFolder" Content="Open presets folder"/>
+                    </WrapPanel>
+                    <TextBlock Grid.Row="3" Foreground="#55FFFFFF" Margin="0,8,0,0"
+                               Text="Applying a preset changes the look immediately; press Save to also make it your permanent config."/>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>
