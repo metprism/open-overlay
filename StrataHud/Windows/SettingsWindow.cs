@@ -77,6 +77,7 @@ public partial class SettingsWindow : Window
     private readonly List<MetricItem> _metricItems = new();
     private readonly DispatcherTimer _statusTimer;
     private readonly DispatcherTimer _previewTimer;
+    private (int Fps, bool Unlock) _lastLimiterState = (-1, false);
 
     private static string PresetFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StrataHud", "presets");
@@ -121,8 +122,8 @@ public partial class SettingsWindow : Window
         LoadFromConfig();
         RefreshPresets();
 
-        BtnApply.Click += (_, _) => { ApplyToConfig(); SyncFps(); _overlay.ApplyConfig(_config); };
-        BtnSave.Click += (_, _) => { ApplyToConfig(); SyncFps(); HudConfigStore.Save(_config); };
+        BtnApply.Click += (_, _) => { ApplyToConfig(); SyncFps(); SyncFrameLimiter(); _overlay.ApplyConfig(_config); };
+        BtnSave.Click += (_, _) => { ApplyToConfig(); SyncFps(); SyncFrameLimiter(); HudConfigStore.Save(_config); };
         BtnReset.Click += (_, _) => ResetToDefaults();
         BtnBrowse.Click += (_, _) =>
         {
@@ -420,6 +421,11 @@ public partial class SettingsWindow : Window
         ChkFpsEnabled.IsChecked = _config.FpsEnabled;
         TxtPresentMonPath.Text = _config.PresentMonPath;
         TxtProcFilter.Text = _config.PresentMonProcessFilter;
+        ChkFpsLimit.IsChecked = _config.FpsLimitEnabled;
+        TxtFpsLimit.Text = Math.Clamp(_config.FpsLimit, 1, NvFrameLimiter.MaxFps).ToString();
+        ChkFpsUnlock.IsChecked = _config.FpsUnlockAboveRefresh;
+        TxtFpsLimitStatus.Text = NvFrameLimiter.DescribeCurrent();
+        _lastLimiterState = NvFrameLimiter.CurrentState() ?? _lastLimiterState;
         ChkGraph.IsChecked = _config.ShowFrametimeGraph;
         TxtGraphHeight.Text = _config.GraphHeight.ToString();
         MarkSelectedTheme(_config.Theme);
@@ -476,6 +482,9 @@ public partial class SettingsWindow : Window
         _config.FpsEnabled = ChkFpsEnabled.IsChecked == true;
         _config.PresentMonPath = TxtPresentMonPath.Text.Trim();
         _config.PresentMonProcessFilter = TxtProcFilter.Text.Trim();
+        _config.FpsLimitEnabled = ChkFpsLimit.IsChecked == true;
+        _config.FpsLimit = (int)Math.Clamp(Dbl(TxtFpsLimit.Text, _config.FpsLimit), 1, NvFrameLimiter.MaxFps);
+        _config.FpsUnlockAboveRefresh = ChkFpsUnlock.IsChecked == true;
         _config.ShowFrametimeGraph = ChkGraph.IsChecked == true;
         _config.GraphHeight = (int)Math.Clamp(Dbl(TxtGraphHeight.Text, _config.GraphHeight), 0, 400);
         _config.HotSpotSource = IndexToMode(CmbHotSpotSource.SelectedIndex);
@@ -529,6 +538,25 @@ public partial class SettingsWindow : Window
             : "";
         if (wantSource == _fps.CurrentSource && (_fps.IsRunning || wantSource == "")) return;
         RestartFps();
+    }
+
+    /// <summary>
+    /// Push the frame-limiter choices into the NVIDIA driver, but only when they changed —
+    /// writing driver settings on every Apply would churn the driver profile.
+    /// </summary>
+    private void SyncFrameLimiter()
+    {
+        int wanted = _config.FpsLimitEnabled ? Math.Clamp(_config.FpsLimit, 1, NvFrameLimiter.MaxFps) : 0;
+        var state = (wanted, _config.FpsUnlockAboveRefresh);
+        if (state == _lastLimiterState) return;
+
+        var (ok, message, vsyncRestore) = NvFrameLimiter.Apply(wanted, _config.FpsUnlockAboveRefresh, (uint)_config.FpsVsyncRestoreValue);
+        _config.FpsVsyncRestoreValue = (int)vsyncRestore;
+        TxtFpsLimitStatus.Text = message;
+        // A driver change outlives the window, so persist the config with it.
+        if (ok) HudConfigStore.Save(_config);
+        // Only remember it as applied when the driver actually took it.
+        _lastLimiterState = ok ? state : _lastLimiterState;
     }
 
     // ---------- presets ----------

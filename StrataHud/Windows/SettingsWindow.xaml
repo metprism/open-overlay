@@ -232,6 +232,16 @@
                         </DockPanel>
                         <TextBlock Text="PROCESS FILTER (optional, e.g. game.exe)" Style="{StaticResource SectionHeader}"/>
                         <TextBox x:Name="TxtProcFilter"/>
+                        <TextBlock Text="NVIDIA FRAME LIMITER (DRIVER-LEVEL)" Style="{StaticResource SectionHeader}"/>
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox x:Name="ChkFpsLimit" Content="Cap the game at"/>
+                            <TextBox x:Name="TxtFpsLimit" Width="60" Margin="8,0,0,0"/>
+                            <TextBlock Text="FPS" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"/>
+                            <CheckBox x:Name="ChkFpsUnlock" Content="Allow frames above the monitor refresh rate" Margin="20,0,0,0"/>
+                        </StackPanel>
+                        <TextBlock x:Name="TxtFpsLimitStatus" Foreground="#CCFFFFFF" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                        <TextBlock Foreground="#66FFFFFF" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   Text="This is the NVIDIA Control Panel's &quot;Max Frame Rate&quot; setting, written to the driver's 3D settings profile, so it limits the game's real frames — not just the overlay. Turning on &quot;Allow frames above the monitor refresh rate&quot; sets the driver's Vertical Sync to Force Off, which is what lets windowed and borderless games run past the refresh rate; it can cause tearing, and a game with its own VSync still obeys itself. Needs an NVIDIA GPU and Open Overlay running as administrator. Leave both off to keep whatever the driver already does."/>
                         <TextBlock Text="STATUS" Style="{StaticResource SectionHeader}"/>
                         <TextBlock x:Name="TxtFpsStatus" Foreground="#CCFFFFFF" TextWrapping="Wrap"/>
                         <Button x:Name="BtnRestartFps" Content="Restart capture" HorizontalAlignment="Left" Margin="0,10,0,0"/>

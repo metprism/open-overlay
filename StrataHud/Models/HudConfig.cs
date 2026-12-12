@@ -51,6 +51,24 @@ public class HudConfig
     public string PresentMonProcessFilter { get; set; } = "";
     public bool FpsEnabled { get; set; } = true;
 
+    /// <summary>
+    /// Ask the NVIDIA driver to cap the game's real frame rate (its "Max Frame Rate" setting).
+    /// Off means the driver imposes no cap.
+    /// </summary>
+    public bool FpsLimitEnabled { get; set; } = false;
+    /// <summary>Frame rate the driver caps the game at, 1-1023. Only used when FpsLimitEnabled is true.</summary>
+    public int FpsLimit { get; set; } = 144;
+    /// <summary>
+    /// Unlock frames past the monitor's refresh rate in windowed / borderless play by forcing the
+    /// driver's Vertical Sync off. Off restores the driver default (follow the game).
+    /// </summary>
+    public bool FpsUnlockAboveRefresh { get; set; } = false;
+    /// <summary>
+    /// The driver's own Vertical Sync value saved before Open Overlay forced it off, so switching
+    /// the unlock back off restores the user's Control Panel setting. 0 = never changed anything.
+    /// </summary>
+    public int FpsVsyncRestoreValue { get; set; } = 0;
+
     [JsonExtensionData]
     public Dictionary<string, object> Extra { get; set; } = new();
 

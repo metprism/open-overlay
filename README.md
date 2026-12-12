@@ -60,6 +60,31 @@ dotnet publish StrataHud -c Release -r win-x64 --self-contained false
   / shader clock; e.g. 2625 MHz alongside a 3015 MHz GPU clock on an RTX 4080). NVAPI and NVML have
   no crossbar domain, so the NVML SM clock is used only when HWiNFO is not publishing.
 
+## Frame rate limit and unlock (NVIDIA)
+
+Tray → Settings → **FPS** has a *NVIDIA FRAME LIMITER (DRIVER-LEVEL)* block:
+
+- **Cap the game at N FPS** writes the driver's own *Max Frame Rate* setting (NVAPI DRS setting
+  `Frame Rate Limiter`, id `0x10835002`, 1–1023), so it limits the frames the game really renders —
+  not just how often the overlay repaints. Turning it off writes `0`, which is the driver's "Off".
+- **Allow frames above the monitor refresh rate** sets the driver's *Vertical Sync* to Force Off
+  (`0x00A879CF` / `VSYNCMODE_FORCEOFF`). This is what lets windowed and borderless games run past
+  the panel's refresh rate instead of waiting for a swap; it can tear, and a game with its own VSync
+  enabled still follows itself. Switching it back off restores the value the driver held before the
+  overlay changed it (kept in `FpsVsyncRestoreValue`), so a limit set by hand in the NVIDIA Control
+  Panel is put back rather than reset to a default.
+- Both are written to the driver's current 3D settings profile and need administrator rights, which
+  `OpenOverlay.exe` already requests. Nothing is written when the requested state already matches
+  the driver, and the status line always reports what the driver is actually doing.
+- AMD GPUs have no NVAPI; the settings window says so instead of changing anything.
+
+The overlay's own redraw rate is the separate **Update ms** field (Settings → Appearance), 100–5000 ms.
+
+`tools/NvFrlProbe` reads and writes these driver settings from the command line (`names` lists every
+setting id the installed driver exposes, `set <fps> --id <hex>` writes one and puts the old value
+back), and `tools/NvFrlCheck` runs the same code path the settings window uses. Both were verified
+on an RTX 4080 with driver-side save, read-back and restore.
+
 ## Config
 
 `%APPDATA%\StrataHud\config.json` — plain JSON, editable by hand or through the settings window.
