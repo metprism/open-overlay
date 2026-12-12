@@ -20,10 +20,31 @@ public partial class App : Application
     private SettingsWindow? _settings;
     private WinForms.NotifyIcon? _tray;
 
+    /// <summary>Held for the whole process lifetime; the name keeps a second copy out.</summary>
+    private Mutex? _singleInstance;
+
+    /// <summary>
+    /// Session-local so it works whether the overlay is started elevated or not (a Global\ name
+    /// needs a privilege the overlay does not ask for). Same logon session = same name space, which
+    /// is exactly the case that matters: double-clicking the icon while the tray copy is running.
+    /// </summary>
+    private const string SingleInstanceName = "Local\\OpenOverlay.SingleInstance";
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+        // One HUD per PC: PresentMon capture and the tray icon are both single-owner resources, so a
+        // second copy would just fight the first over the trace session. Tell the user where the
+        // running one is instead of starting it.
+        _singleInstance = new Mutex(true, SingleInstanceName, out bool weAreFirst);
+        if (!weAreFirst)
+        {
+            ShowAlreadyRunning();
+            Shutdown();
+            return;
+        }
 
         bool firstRun = !File.Exists(HudConfigStore.ConfigPath);
         _config = HudConfigStore.Load();
@@ -31,7 +52,9 @@ public partial class App : Application
         HardwareMonitor.HotSpotMode = _config.HotSpotSource;
         _hw = new HardwareMonitor();
         _fps = new PresentMonService();
-        if (_config.FpsEnabled && !string.IsNullOrWhiteSpace(_config.PresentMonPath))
+        // FPS capture is on by default and needs nothing from the user: an empty configured path
+        // means "auto", which picks the bundled PresentMon or the best one found on this PC.
+        if (_config.FpsEnabled)
             _ = Task.Run(() => _fps.Start(_config.PresentMonPath, _config.PresentMonProcessFilter));
 
         _overlay = new OverlayWindow(_config, _hw, _fps);
@@ -97,11 +120,32 @@ public partial class App : Application
         return Icon.FromHandle(bmp.GetHicon());
     }
 
+    /// <summary>Told the user a copy is already up; nothing was created, so nothing to clean up.</summary>
+    private void ShowAlreadyRunning()
+    {
+        // A plain dialog rather than a tray balloon: it cannot be missed, and it says where the
+        // running overlay is so the user does not keep launching more copies.
+        WinForms.MessageBox.Show(
+            "Open Overlay is already running.\n\n" +
+            "Its HUD is on screen and its icon is in the system tray (bottom right) — right-click that " +
+            "icon for Settings, Show / hide HUD, or Exit.\n\n" +
+            "Only one copy can run at a time, so this second one is closing.",
+            "Open Overlay is already running",
+            WinForms.MessageBoxButtons.OK,
+            WinForms.MessageBoxIcon.Information);
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
-        _fps.Dispose();
-        _hw.Dispose();
+        // The early exit for a second copy never built these.
+        _fps?.Dispose();
+        _hw?.Dispose();
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
+        if (_singleInstance != null)
+        {
+            try { _singleInstance.ReleaseMutex(); } catch { /* never held it */ }
+            _singleInstance.Dispose();
+        }
         base.OnExit(e);
     }
 }

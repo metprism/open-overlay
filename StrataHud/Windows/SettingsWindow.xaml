@@ -223,13 +223,15 @@
 
                 <ScrollViewer x:Name="PageFps" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                     <StackPanel Margin="20,8,20,20">
-                        <CheckBox x:Name="ChkFpsEnabled" Content="Show FPS / frametime rows (requires PresentMon)"/>
+                        <CheckBox x:Name="ChkFpsEnabled" Content="Show FPS / frametime / latency rows (PresentMon capture, on by default)"/>
                         <TextBlock Text="PRESENTMON.EXE PATH" Style="{StaticResource SectionHeader}"/>
                         <DockPanel>
                             <Button x:Name="BtnDetect" DockPanel.Dock="Right" Content="Auto-detect" Margin="6,0,0,0"/>
                             <Button x:Name="BtnBrowse" DockPanel.Dock="Right" Content="Browse…"/>
                             <TextBox x:Name="TxtPresentMonPath"/>
                         </DockPanel>
+                        <TextBlock Foreground="#66FFFFFF" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="Leave this box empty and the overlay finds PresentMon itself — the copy that ships with Open Overlay, otherwise one already installed on this PC. Capture starts automatically when the overlay starts, so FPS, frametime, latency and the frame generation rows work without changing anything here. Fill it in only if you want a specific presentmon.exe."/>
                         <TextBlock Text="PROCESS FILTER (optional, e.g. game.exe)" Style="{StaticResource SectionHeader}"/>
                         <TextBox x:Name="TxtProcFilter"/>
                         <TextBlock Text="NVIDIA FRAME LIMITER (DRIVER-LEVEL)" Style="{StaticResource SectionHeader}"/>

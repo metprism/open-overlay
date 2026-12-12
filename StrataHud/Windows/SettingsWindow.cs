@@ -421,6 +421,12 @@ public partial class SettingsWindow : Window
         ChkFpsEnabled.IsChecked = _config.FpsEnabled;
         TxtPresentMonPath.Text = _config.PresentMonPath;
         TxtProcFilter.Text = _config.PresentMonProcessFilter;
+        // With no path configured the capture is automatic, so show which PresentMon that picked.
+        TxtFpsStatus.Text = string.IsNullOrWhiteSpace(_config.PresentMonPath) && _fps.CurrentSource.Length == 0
+            ? PresentMonService.ResolveConfigured(null) is { } auto
+                ? $"Auto — using {auto}"
+                : "Auto-detection found no PresentMon on this PC — browse to presentmon.exe to enable capture"
+            : _fps.Status;
         ChkFpsLimit.IsChecked = _config.FpsLimitEnabled;
         TxtFpsLimit.Text = Math.Clamp(_config.FpsLimit, 1, NvFrameLimiter.MaxFps).ToString();
         ChkFpsUnlock.IsChecked = _config.FpsUnlockAboveRefresh;
@@ -523,7 +529,8 @@ public partial class SettingsWindow : Window
     private void RestartFps()
     {
         ApplyToConfig();
-        if (_config.FpsEnabled && !string.IsNullOrWhiteSpace(_config.PresentMonPath))
+        // An empty path is not "off": Start() resolves the bundled or detected PresentMon itself.
+        if (_config.FpsEnabled)
             _fps.Start(_config.PresentMonPath, _config.PresentMonProcessFilter);
         else
             _fps.Stop();
@@ -533,8 +540,9 @@ public partial class SettingsWindow : Window
     /// <summary>Restart capture only when the enabled state, exe path, or process filter changed.</summary>
     private void SyncFps()
     {
-        var wantSource = _config.FpsEnabled && !string.IsNullOrWhiteSpace(_config.PresentMonPath)
-            ? _config.PresentMonPath.Trim() + "|" + _config.PresentMonProcessFilter.Trim()
+        var resolved = _config.FpsEnabled ? PresentMonService.ResolveConfigured(_config.PresentMonPath) : null;
+        var wantSource = resolved != null
+            ? resolved + "|" + _config.PresentMonProcessFilter.Trim()
             : "";
         if (wantSource == _fps.CurrentSource && (_fps.IsRunning || wantSource == "")) return;
         RestartFps();

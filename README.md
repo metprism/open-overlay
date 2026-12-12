@@ -109,6 +109,18 @@ capture reported, so a missing row can be told apart from a broken capture. `too
 replays a saved PresentMon CSV (`PmLatencyCheck <csv>`, default `%TEMP%\pmhdr2.txt`) through the same
 parser and prints the row values.
 
+## Running it
+
+FPS capture is automatic: `fpsEnabled` defaults to true and an **empty** `presentMonPath` means
+"find it yourself", so a fresh install starts capturing as soon as `OpenOverlay.exe` starts — no
+browsing, no toggles. The bundled `presentmon\PresentMon-2.6.1-x64.exe` wins; if it is missing, the
+best PresentMon already installed on the PC is used. The FPS page in Settings shows what was picked
+and only needs a path if you want a specific `presentmon.exe`.
+
+One copy runs at a time. Starting a second `OpenOverlay.exe` shows "Open Overlay is already running"
+and exits, because the HUD, the tray icon and the PresentMon trace session all belong to the first
+copy — use the tray icon for Settings, Show / hide HUD, or Exit.
+
 ## Config
 
 `%APPDATA%\StrataHud\config.json` — plain JSON, editable by hand or through the settings window.

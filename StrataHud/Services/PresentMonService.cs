@@ -281,11 +281,12 @@ public class PresentMonService : IDisposable
     /// <summary>
     /// Resolve the user-supplied path to an actual presentmon executable.
     /// Accepts the exe itself, or a folder containing it (picks presentmon*.exe).
-    /// An empty path means "use the copy shipped next to OpenOverlay.exe".
+    /// An empty path means "auto": the copy shipped next to OpenOverlay.exe, or the best PresentMon
+    /// found on the system, so FPS works without the user browsing for anything.
     /// </summary>
     private static string? ResolveExe(string path)
     {
-        if (string.IsNullOrWhiteSpace(path)) return BundledExeExists ? BundledExe : null;
+        if (string.IsNullOrWhiteSpace(path)) return AutoDetect();
         path = path.Trim().Trim('"');
 
         if (Directory.Exists(path))
@@ -386,6 +387,14 @@ public class PresentMonService : IDisposable
         return results;
     }
 
+    /// <summary>
+    /// The path a start would actually use: the configured one if it is usable, otherwise the
+    /// automatic choice (bundled copy first, then a PresentMon found on the system). Exposed so the
+    /// settings window can show what auto-detection picked without launching anything.
+    /// </summary>
+    public static string? ResolveConfigured(string? configured) =>
+        string.IsNullOrWhiteSpace(configured) ? AutoDetect() : ResolveExe(configured!);
+
     /// <summary>Start (or restart) capture using the given presentmon path. Returns false on failure.</summary>
     public bool Start(string exePath, string processFilter = "")
     {
@@ -395,7 +404,7 @@ public class PresentMonService : IDisposable
         if (exe == null)
         {
             Status = string.IsNullOrWhiteSpace(exePath)
-                ? $"No bundled PresentMon at \"{BundledExe}\" and none configured — browse to presentmon.exe in Settings → FPS"
+                ? "No PresentMon found automatically (no bundled copy and nothing detected on this PC) — browse to presentmon.exe in Settings → FPS"
                 : $"No PresentMon executable found at \"{exePath}\" — browse to presentmon.exe (or its folder) in Settings → FPS";
             return false;
         }
